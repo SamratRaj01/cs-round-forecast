@@ -120,3 +120,20 @@ Still deferred: buy-type cutoffs (per side, from the training-split economy hist
 - **The virtual environment lives outside the project**, at `~/.venvs/cs-round-forecast`, with a symlink `.venv` in the project root. Python's `venv` refuses to create an environment in a path containing `:` (the folder `Applied AI:ML`), because `:` is the `PATH` separator. Python 3.13.11. Use `.venv/bin/python` or `source .venv/bin/activate`; the symlink is gitignored.
 - **Notebook tooling** (`ipykernel`, `nbconvert`) added to `requirements.txt` so notebooks can be run headless (`jupyter nbconvert --execute`).
 - **`01_explore.ipynb` now loads the training split only** (205 matches), as required by the 2026-11-28 split decision. Its heat-map cells need ≥ 20 rounds (was 3). The Stage A version's numbers stay in `progress.md`. No change to features or cleaning resulted from the re-run.
+
+## 2026-12-01 — Model 0, Model 1 (LightGBM) and evaluation code
+
+- **Constant = per-frame training CT rate** (mean of `y` over scored training frames), not the per-round rate. Every model trains per frame and unweighted, and the per-frame mean is what minimizes that loss. The per-round rate is recorded next to it in `run_info.json`.
+- **LightGBM early stopping and grid selection use validation round-weighted log loss** (the headline metric). Validation frames get weight 1 / (frames in their round), so LightGBM's weighted `binary_logloss` equals it exactly. Training stays unweighted. The GRU will early-stop on the same quantity.
+- **LightGBM grid (18 configs, seed 0):** learning rate {0.03, 0.1} × leaves {15, 63, 255} × min child samples {100, 1000, 5000}; up to 5,000 trees, patience 100. Matches the GRU's 18-config budget.
+- **Fixed subsampling (feature and bagging fraction 0.8)** so the 5 seeds give different models; without it, LightGBM is deterministic and the seeds would be identical. `deterministic: true`, `force_row_wise: true`; thread count recorded.
+- **Seed mean = mean of the 5 seeds' probabilities**, saved as `p` next to `p_seed<k>`.
+- **Evaluation details:** probabilities clipped to [1e-7, 1 − 1e-7]; accuracy counts p ≥ 0.5 as a CT call; ECE uses 10 equal-width bins with the same weights as the metric (per frame or round-weighted); round-weighted AUC uses `sample_weight`. Time buckets are 20 s of `t_round`, with 140 s+ pooled. Within a breakdown group, round weights are recomputed on that group's frames.
+- **Bootstrap:** 2,000 resamples of test matches (seed 0), percentile 95% CI. Paired: every model is scored on the same resampled matches, and the CI is taken on the difference.
+- **One random frame per round** (ESTA-paper comparison): fixed by seed 0 over rounds sorted by `round_key`, so it is the same frame for every model.
+- **Frame-set check:** `evaluate` refuses predictions that do not cover exactly the scored frames of the split in `frames_inferno.parquet`.
+- **Round-type breakdown (pistol / eco / full buy) is not built yet**: it needs the deferred buy-type cutoffs.
+
+## 2026-12-01 — LightGBM grid stays at 18 configs
+
+- The best config (15 leaves, the smallest in the grid) sits at the grid edge, and config differences on validation (0.4207–0.4386) are about the size of seed differences (0.4207–0.4252) with only 27 validation matches. **Decided: keep the agreed 18-config grid for now**, so LightGBM and the GRU keep comparable tuning budgets. Extending to 4 / 7 leaves can be revisited later; if it is, the GRU budget is reconsidered at the same time.

@@ -1,0 +1,5 @@
+# Model 0: always predicts the training CT win rate (per-frame mean of y on scored training frames).
+run_name: constant
+model: constant
+features: [frame, context]   # loaded only to fix the frame set; the model ignores them
+seeds: [0]                   # deterministic: one seed is enough

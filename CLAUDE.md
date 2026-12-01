@@ -108,9 +108,12 @@ pytest
 # build features (all demos, ~1 min) -> data/processed/frames_inferno.parquet
 python -m src.features --map inferno
 
-# train
-python -m src.train --config configs/gru.yaml
+# train (writes results/metrics/<run_name>/; refuses to overwrite without --force)
+python -m src.train --config configs/constant.yaml        # Model 0, ~2 s
+python -m src.train --config configs/lgbm_snapshot.yaml   # Model 1, 18-config grid + 5 seeds, ~2 min
+python -m src.train --config configs/gru.yaml             # not written yet
 
-# evaluate
+# evaluate (test split by default; --split val)
 python -m src.evaluate --run <run_name>
+python -m src.evaluate --compare constant lgbm_snapshot   # paired bootstrap, time/phase tables, figures
 ```

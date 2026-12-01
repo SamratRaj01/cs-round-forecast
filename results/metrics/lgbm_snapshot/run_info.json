@@ -1,0 +1,139 @@
+{
+  "run": "lgbm_snapshot",
+  "config_file": "configs/lgbm_snapshot.yaml",
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "features": [
+    "t_round",
+    "clock_left",
+    "planted",
+    "site_a",
+    "site_b",
+    "bomb_carrier_alive",
+    "carrier_in_bombzone",
+    "smokes",
+    "fires",
+    "ct_alive",
+    "ct_hp",
+    "ct_armor",
+    "ct_helmets",
+    "ct_eq_val",
+    "ct_utility",
+    "t_alive",
+    "t_hp",
+    "t_armor",
+    "t_helmets",
+    "t_eq_val",
+    "t_utility",
+    "ct_defuse_kits",
+    "round_num",
+    "ct_score",
+    "t_score",
+    "second_half",
+    "overtime",
+    "ct_eq_start",
+    "t_eq_start"
+  ],
+  "n_frames": {
+    "train": 1050960,
+    "val": 135499,
+    "test": 286624
+  },
+  "n_rounds": {
+    "train": 5435,
+    "val": 707,
+    "test": 1505
+  },
+  "n_matches": {
+    "train": 205,
+    "val": 27,
+    "test": 57
+  },
+  "environment": {
+    "python": "3.13.11",
+    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "cpu_count": 10,
+    "packages": {
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "scikit-learn": "1.9.1",
+      "lightgbm": "4.7.0",
+      "torch": "2.15.0",
+      "pyarrow": "26.0.1"
+    },
+    "git_commit": "315359b8c6c283f86e5a947977a71b13a79fd0ff",
+    "git_dirty": false
+  },
+  "num_threads": 10,
+  "tuning": {
+    "n_configs": 18,
+    "seed": 0,
+    "selected_by": "val round-weighted log loss",
+    "best": {
+      "learning_rate": 0.1,
+      "num_leaves": 15,
+      "min_child_samples": 1000
+    },
+    "best_val_rw_logloss": 0.42070151953998464
+  },
+  "params": {
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 1,
+    "learning_rate": 0.1,
+    "num_leaves": 15,
+    "min_child_samples": 1000
+  },
+  "per_seed_training": {
+    "0": {
+      "best_iteration": 82,
+      "val_rw_logloss": 0.42070151953998464,
+      "seconds": 1.8
+    },
+    "1": {
+      "best_iteration": 135,
+      "val_rw_logloss": 0.4238241072032135,
+      "seconds": 2.3
+    },
+    "2": {
+      "best_iteration": 156,
+      "val_rw_logloss": 0.42338595440264504,
+      "seconds": 2.5
+    },
+    "3": {
+      "best_iteration": 60,
+      "val_rw_logloss": 0.42519710782351117,
+      "seconds": 1.6
+    },
+    "4": {
+      "best_iteration": 69,
+      "val_rw_logloss": 0.4229919260631378,
+      "seconds": 1.7
+    }
+  },
+  "val_seed_mean": {
+    "per_frame": {
+      "logloss": 0.4355691352305089,
+      "brier": 0.14580488871463348,
+      "ece": 0.0285823806610484,
+      "accuracy": 0.7745149410696758,
+      "auc": 0.869870746570158
+    },
+    "round_weighted": {
+      "logloss": 0.4216415743550572,
+      "brier": 0.14019780828800493,
+      "ece": 0.028296754141237807,
+      "accuracy": 0.7866756234999841,
+      "auc": 0.8809469282249012
+    },
+    "n_frames": 135499,
+    "n_rounds": 707,
+    "n_matches": 27
+  },
+  "seconds_total": 111.6
+}

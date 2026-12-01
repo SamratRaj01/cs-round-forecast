@@ -1,0 +1,91 @@
+{
+  "run": "constant",
+  "config_file": "configs/constant.yaml",
+  "seeds": [
+    0
+  ],
+  "features": [
+    "t_round",
+    "clock_left",
+    "planted",
+    "site_a",
+    "site_b",
+    "bomb_carrier_alive",
+    "carrier_in_bombzone",
+    "smokes",
+    "fires",
+    "ct_alive",
+    "ct_hp",
+    "ct_armor",
+    "ct_helmets",
+    "ct_eq_val",
+    "ct_utility",
+    "t_alive",
+    "t_hp",
+    "t_armor",
+    "t_helmets",
+    "t_eq_val",
+    "t_utility",
+    "ct_defuse_kits",
+    "round_num",
+    "ct_score",
+    "t_score",
+    "second_half",
+    "overtime",
+    "ct_eq_start",
+    "t_eq_start"
+  ],
+  "n_frames": {
+    "train": 1050960,
+    "val": 135499,
+    "test": 286624
+  },
+  "n_rounds": {
+    "train": 5435,
+    "val": 707,
+    "test": 1505
+  },
+  "n_matches": {
+    "train": 205,
+    "val": 27,
+    "test": 57
+  },
+  "environment": {
+    "python": "3.13.11",
+    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "cpu_count": 10,
+    "packages": {
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "scikit-learn": "1.9.1",
+      "lightgbm": "4.7.0",
+      "torch": "2.15.0",
+      "pyarrow": "26.0.1"
+    },
+    "git_commit": "315359b8c6c283f86e5a947977a71b13a79fd0ff",
+    "git_dirty": false
+  },
+  "num_threads": 10,
+  "constant_p": 0.47644249067519223,
+  "train_round_ct_rate": 0.5166513339466421,
+  "val_seed_mean": {
+    "per_frame": {
+      "logloss": 0.689121904520487,
+      "brier": 0.24798864656696723,
+      "ece": 0.03091152734704949,
+      "accuracy": 0.5544690366718574,
+      "auc": 0.5
+    },
+    "round_weighted": {
+      "logloss": 0.6933913549897954,
+      "brier": 0.25012179129336415,
+      "ece": 0.01436373280429859,
+      "accuracy": 0.5091937765205092,
+      "auc": 0.5
+    },
+    "n_frames": 135499,
+    "n_rounds": 707,
+    "n_matches": 27
+  },
+  "seconds_total": 1.2
+}

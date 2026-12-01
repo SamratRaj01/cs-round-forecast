@@ -2,20 +2,31 @@
 
 ## Current status
 
-- **Stage:** C (models). Data pipeline done: all 289 Inferno demos, cleaning confirmed on train, split fixed (`data/processed/split.csv`), features cached (`data/processed/frames_inferno.parquet`).
-- **Done:** schema, EDA (re-run on the training split), pre-model decisions, load / clean / split / features, 18 unit tests, virtual environment, `.gitignore`
+- **Stage:** C (models). Model 0 (constant) and Model 1 (LightGBM snapshot) trained and scored; evaluation code done.
+- **Done:** schema, EDA (training split), pre-model decisions, load / clean / split / features, `src/evaluate.py`, `src/train.py`, Models 0 and 1 (LightGBM), 27 unit tests
 - **Waiting on:** nothing
-- **Next step:** Model 0 (constant) and Model 1 (LightGBM snapshot), plus `src/evaluate.py` with the metrics, so the first numbers come out of the real evaluation code
+- **Next step:** `src/dataset.py` (padding, masks, scalers fit on train) → MLP snapshot and GRU in `src/models/recurrent.py`; Model 2 (LightGBM + history features) is a config change
 
 ## Open questions
 
-None open. Both 2026-11-19 questions were settled on 2026-11-28 (see `decisions.md`).
+None open. Settled questions, with dates (details in `decisions.md`):
 
 1. ~~Freeze time has no frames.~~ Decided 2026-11-28: not modeled.
 2. ~~Which "start-of-round equipment value"?~~ Decided 2026-11-28: `*FreezeTimeEndEqVal`.
 3. ~~Stage A demos outside train.~~ Decided 2026-11-28: pinned to train.
+4. ~~LightGBM's best config sits at the grid edge.~~ Decided 2026-12-01: keep the agreed 18-config grid (see `decisions.md`).
 
 ## Log
+
+### 2026-12-01: Model 0, Model 1 (LightGBM), evaluation
+
+- Wrote `src/evaluate.py` (metrics with per-frame and round weighting, time / phase breakdowns, paired match bootstrap, random-frame score, reliability and time plots, frame-set check), `src/models/baselines.py`, `src/train.py`, `src/utils.py`, `configs/constant.yaml`, `configs/lgbm_snapshot.yaml`, `tests/test_evaluate.py`. 27 tests pass.
+- **Constant:** p = 0.476 (per-frame training rate; per-round rate 0.517). Test round-weighted log loss **0.6937** [0.6906, 0.6969].
+- **LightGBM snapshot:** grid of 18 on validation (~2 min total). Best: lr 0.1, 15 leaves, min child 1,000 (val 0.4207). 5 seeds: val 0.4207–0.4252, 60–156 trees. Test (seed mean): round-weighted log loss **0.4299** [0.4160, 0.4429], per frame 0.4448, Brier 0.144, AUC 0.876, ECE 0.021; across seeds 0.4315 ± 0.0016. One random frame per round: 0.4326.
+- LightGBM − constant: −0.264 [−0.278, −0.251] (paired, 57 test matches).
+- By time (round-weighted log loss, LightGBM): 0.59 at 0–20 s, 0.45 at 40–60 s, 0.29 at 80–100 s, 0.09 at 140 s+. Live 0.497, post-plant 0.180. Well calibrated (ECE 0.02).
+- Top features by gain: CT equipment (20%), T armor, T equipment, T alive, CT armor.
+- Tuning is noisy: best config at the grid edge, config gaps ≈ seed gaps. Decided to keep the 18-config grid.
 
 ### 2026-12-01: setup leftovers and EDA on the training split
 

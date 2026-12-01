@@ -41,9 +41,9 @@ Tick items as they are finished. What happened in each step is in [`progress.md`
 ## 3. Models
 
 - [ ] Scalers fit on the training split only
-- [ ] Seeds set everywhere (numpy, torch, lightgbm) and recorded
-- [ ] Model 0: constant (training CT win rate)
-- [ ] Model 1: LightGBM snapshot
+- [x] Seeds set everywhere (numpy, torch, lightgbm) and recorded (`src/utils.set_seeds`; seeds + environment in each run's `run_info.json`)
+- [x] Model 0: constant (training CT win rate)
+- [x] Model 1: LightGBM snapshot
 - [ ] Model 1: MLP snapshot
 - [x] History features (README §5): built in `src/features.py`
 - [ ] Model 2: snapshot + history features
@@ -51,19 +51,19 @@ Tick items as they are finished. What happened in each step is in [`progress.md`
 - [ ] Unit test: padding masks
 - [ ] Model 3: GRU (hidden state reset every round)
 - [ ] Model 3b: LSTM (optional)
-- [ ] Hyperparameter tuning on validation (GRU and LightGBM)
+- [ ] Hyperparameter tuning on validation (GRU and LightGBM) (LightGBM done: 18 configs, `results/metrics/lgbm_snapshot/tuning.csv`)
 
 ## 4. Evaluation
 
-- [ ] `src/evaluate.py`: log loss, Brier, ECE (10 bins), accuracy, AUC
-- [ ] Per-frame and round-weighted averages
-- [ ] Round-end frames excluded; all models scored on identical test frames
-- [ ] Breakdowns: 20 s time buckets, phase, round type (pistol / eco / full buy)
-- [ ] Reliability diagrams
-- [ ] 5 seeds per model, mean and std
-- [ ] 95% bootstrap CIs resampling test matches
-- [ ] One random frame per round (ESTA paper comparison)
-- [ ] Each run writes config + metrics to `results/metrics/<run_name>/`
+- [x] `src/evaluate.py`: log loss, Brier, ECE (10 bins), accuracy, AUC (`tests/test_evaluate.py`)
+- [x] Per-frame and round-weighted averages
+- [x] Round-end frames excluded; all models scored on identical test frames (`check_frame_set`)
+- [ ] Breakdowns: 20 s time buckets, phase, round type (pistol / eco / full buy) (time and phase done; round type waits for buy-type cutoffs)
+- [x] Reliability diagrams
+- [x] 5 seeds per model, mean and std
+- [x] 95% bootstrap CIs resampling test matches (single-model and paired)
+- [x] One random frame per round (ESTA paper comparison)
+- [x] Each run writes config + metrics to `results/metrics/<run_name>/`
 
 ## 5. Experiments
 

@@ -1,0 +1,38 @@
+run_name: lgbm_snapshot
+model: lgbm
+features:
+- frame
+- context
+seeds:
+- 0
+- 1
+- 2
+- 3
+- 4
+lgbm:
+  fixed:
+    feature_fraction: 0.8
+    bagging_fraction: 0.8
+    bagging_freq: 1
+  grid:
+    learning_rate:
+    - 0.03
+    - 0.1
+    num_leaves:
+    - 15
+    - 63
+    - 255
+    min_child_samples:
+    - 100
+    - 1000
+    - 5000
+  tune_seed: 0
+  num_boost_round: 5000
+  early_stopping_rounds: 100
+resolved_params:
+  feature_fraction: 0.8
+  bagging_fraction: 0.8
+  bagging_freq: 1
+  learning_rate: 0.1
+  num_leaves: 15
+  min_child_samples: 1000
