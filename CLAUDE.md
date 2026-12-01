@@ -84,8 +84,12 @@ tests/            unit tests
 Fill these in as the project takes shape.
 
 ```
-# install
-pip install -r requirements.txt
+# install (venv lives outside the project: the ':' in 'Applied AI:ML' breaks venv; .venv is a symlink)
+python3.13 -m venv ~/.venvs/cs-round-forecast && ln -s ~/.venvs/cs-round-forecast .venv
+.venv/bin/pip install -r requirements.txt
+
+# EDA notebook (training split, ~45 s)
+cd notebooks && ../.venv/bin/jupyter nbconvert --to notebook --execute --inplace 01_explore.ipynb
 
 # data: index all ESTA files by map (header scan, ~1 min), then download one map
 python -m src.download manifest

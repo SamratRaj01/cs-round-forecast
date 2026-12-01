@@ -114,3 +114,9 @@ Provisional: they drop nothing in Stage A, so they are re-checked on the trainin
 - Output: `data/processed/frames_inferno.parquet`, one row per frame (round-end frames included but marked `scored = False`), unscaled.
 
 Still deferred: buy-type cutoffs (per side, from the training-split economy histogram), needed only for the round-type breakdown in evaluation.
+
+## 2026-12-01 — Environment and EDA re-run
+
+- **The virtual environment lives outside the project**, at `~/.venvs/cs-round-forecast`, with a symlink `.venv` in the project root. Python's `venv` refuses to create an environment in a path containing `:` (the folder `Applied AI:ML`), because `:` is the `PATH` separator. Python 3.13.11. Use `.venv/bin/python` or `source .venv/bin/activate`; the symlink is gitignored.
+- **Notebook tooling** (`ipykernel`, `nbconvert`) added to `requirements.txt` so notebooks can be run headless (`jupyter nbconvert --execute`).
+- **`01_explore.ipynb` now loads the training split only** (205 matches), as required by the 2026-11-28 split decision. Its heat-map cells need ≥ 20 rounds (was 3). The Stage A version's numbers stay in `progress.md`. No change to features or cleaning resulted from the re-run.

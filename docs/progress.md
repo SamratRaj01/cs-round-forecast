@@ -3,7 +3,7 @@
 ## Current status
 
 - **Stage:** C (models). Data pipeline done: all 289 Inferno demos, cleaning confirmed on train, split fixed (`data/processed/split.csv`), features cached (`data/processed/frames_inferno.parquet`).
-- **Done:** schema, EDA, pre-model decisions, load / clean / split / features, 18 unit tests
+- **Done:** schema, EDA (re-run on the training split), pre-model decisions, load / clean / split / features, 18 unit tests, virtual environment, `.gitignore`
 - **Waiting on:** nothing
 - **Next step:** Model 0 (constant) and Model 1 (LightGBM snapshot), plus `src/evaluate.py` with the metrics, so the first numbers come out of the real evaluation code
 
@@ -16,6 +16,19 @@ None open. Both 2026-11-19 questions were settled on 2026-11-28 (see `decisions.
 3. ~~Stage A demos outside train.~~ Decided 2026-11-28: pinned to train.
 
 ## Log
+
+### 2026-12-01: setup leftovers and EDA on the training split
+
+- Wrote `.gitignore` for a lean repo: data, model checkpoints, caches, environments and editor files are out; code, docs, tests, the notebook and `results/` figures and metrics are in (26 files, ~0.9 MB at this point). Repo initialized, first commit made and pushed to the GitHub remote.
+- Virtual environment: Python 3.13.11 at `~/.venvs/cs-round-forecast`, symlinked as `.venv` (`venv` refuses paths containing `:`). Installed torch 2.15, lightgbm 4.7, pandas 3.1, numpy 2.5. All 18 tests pass. Added `ipykernel` and `nbconvert` to `requirements.txt`.
+- Re-ran `01_explore.ipynb` on the 205 training matches (5,435 rounds, 1.05M scored frames; ~45 s, 1.5 GB peak). Figures in `results/figures/eda/` replaced. Main changes from Stage A:
+  - CT win rate **51.7%** (Stage A 61%); constant baseline ≈ 0.52. Pistol rounds lean T (CT 48% / 42%).
+  - Plant rate 56%; CT wins 23% planted vs 89% unplanted.
+  - Freeze-end equipment still beats round-start equipment (round-level AUC 0.71 vs 0.64).
+  - Early-round snapshot signal is mostly economy (equipment AUC 0.72 in the first 20 s vs 0.53–0.55 for alive / HP).
+  - The crude history preview flipped direction and is confounded by HP, so no clear history effect from it.
+- New data caveat: 5 frames with `players: null` (T side, end of a map's last round, all T dead); null → empty list is correct and already handled. Recorded in `docs/schema.md`.
+- No change to features or cleaning needed.
 
 ### 2026-11-28: cleaning on train, features
 

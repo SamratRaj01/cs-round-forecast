@@ -106,10 +106,11 @@ The round-end phase has 9–10 frames (5 s) in every round except the **last rou
 | `teamEqVal` | int | sum of `equipmentValue` over **all** listed players, **including dead ones**. It differs from the alive-only sum in 53% of frames, so compute our own sum over alive players. |
 | `alivePlayers` | int | equals the count of `isAlive` |
 | `totalUtility` | int | sum of the players' `totalUtility` (grenades held); dead players count 0 |
-| `players` | list | normally 5 entries |
+| `players` | list or null | normally 5 entries; null in 5 frames (see below) |
 
 - **Player order is shuffled between frames** (it differed from the first frame in 29,782 of 29,941 frames). Never index players by list position. Aggregate them, or key them by `steamID`.
 - In the last round of a map, players who leave the server disappear from the list. T had 2–4 entries after all T players were dead. These frames are still scored (`tick < endTick`) because the bomb was planted and CT still had to defuse. No alive player was ever missing from the list.
+- **`players` can be `null`** (found on 2026-12-01 when re-running the EDA on the training split): 5 frames in 289 demos, all on the T side, in the last 2–3 frames of a map's last round after every T player had died (2 training demos; CT won both rounds). Treat null as an empty list, which gives the correct 0 T alive. `src/features.py` and `src/clean.py` already do this (`team["players"] or []`).
 
 ## Player (44 keys)
 

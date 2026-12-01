@@ -7,8 +7,8 @@ Tick items as they are finished. What happened in each step is in [`progress.md`
 - [x] Project folders (`configs/ data/ docs/ src/ tests/ results/ notebooks/`)
 - [x] `.gitignore` for `data/raw/` and `data/processed/`
 - [x] `requirements.txt`
-- [ ] Virtual environment and install
-- [ ] `git init` and first commit (optional)
+- [x] Virtual environment and install (`~/.venvs/cs-round-forecast`, symlinked as `.venv`; see `decisions.md` 2026-12-01)
+- [x] `git init` and first commit (2026-12-01; remote `origin` on GitHub)
 
 ## 1. Stage A: 5 Inferno demos (schema and code)
 
@@ -35,7 +35,7 @@ Tick items as they are finished. What happened in each step is in [`progress.md`
 - [x] Unit test: no match appears in two splits (`tests/test_split.py`; also `tests/test_clean.py` for phases and labels)
 - [x] Stage B: full pipeline on the **training split** (cleaning checked on all 205 training matches, not just ~30)
 - [x] Re-run the schema checks on all 289 demos; update `docs/schema.md`
-- [ ] Re-run `01_explore.ipynb` on the training split
+- [x] Re-run `01_explore.ipynb` on the training split
 - [x] Cached features for all Inferno: `data/processed/frames_inferno.parquet` (tensors are built from it in `dataset.py`)
 
 ## 3. Models
