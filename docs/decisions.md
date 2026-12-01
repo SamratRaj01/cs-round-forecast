@@ -1,0 +1,116 @@
+# Decisions log
+
+Choices not already fixed in `CLAUDE.md` or `README.md`. Newest last.
+
+## 2026-11-19 — Downloading ESTA
+
+- **How files are found.** ESTA filenames are UUIDs (the `demoId`), so the map is unknown until a file is opened. `python -m src.download manifest` range-requests the first 8 KB of every file, decompresses that prefix and records `mapName`, `tickRate`, etc. in `data/raw/manifest.csv` (about 12 MB of traffic in total, not 3.9 GB).
+- **Dev samples are nested.** `fetch` shuffles candidate files with a seed and takes the first `n`, so with the same seed and subset a larger sample always contains a smaller one.
+- **Match ID is at the end of each file.** `matchId`, `demoId`, `competitionName`, `hltvUrl`, `matchDate`, `matchName` come after `gameRounds`, so they can only be read from a fully downloaded file. `matchId` is the series ID to split on.
+- **ESTA has two subsets.** `data/lan/` (680 demos) and `data/online/` (878 demos). README §3 described all 1,558 as LAN, which was incorrect (now fixed). Inferno = 124 LAN + 165 Online = 289.
+- **Use both LAN and Online** (agreed 2026-11-19). LAN only would leave ~3,400 Inferno rounds and ~25 test matches. Keep `subset` as a column for a LAN vs. Online breakdown; it is not a model input.
+- **Stage the data.** Stage A uses the 5 demos already downloaded (3 LAN, 2 Online, seed 0). The other 284 Inferno demos are downloaded only after approval. Once they are, the match split is fixed first, and later dev work uses training matches only.
+
+Manifest counts per map:
+
+| map | lan | online | total | MB (xz) |
+|---|---|---|---|---|
+| inferno | 124 | 165 | 289 | 801 |
+| mirage | 130 | 148 | 278 | 679 |
+| nuke | 116 | 144 | 260 | 621 |
+| dust2 | 75 | 122 | 197 | 520 |
+| overpass | 75 | 106 | 181 | 507 |
+| vertigo | 77 | 92 | 169 | 429 |
+| ancient | 83 | 49 | 132 | 330 |
+| train | 0 | 52 | 52 | 115 |
+
+## 2026-11-19 — Feature sources (from the schema check, see `docs/schema.md`)
+
+Decided (these follow directly from what the data contains):
+
+- **Team equipment value is summed over alive players**, not taken from `teamEqVal`, because dead players keep their `equipmentValue`.
+- **Players are aggregated or keyed by `steamID`**, never indexed by list position, because the order changes between frames.
+- **`ping` is not a feature.** LAN ≈ 5 ms vs. Online ≈ 23 ms, so it would mostly encode the subset.
+- **Time comes from ticks**: `(tick - ref_tick) / tickRate`, since tick rates are 127 or 128. `frame.seconds` already equals seconds since the phase began.
+- **Round-end phase = `tick ≥ endTick`.**
+- **Grenade events are timed by `throwTick`; kills are counted by `victimSide`** (`attackerSide` can be null).
+
+Proposed, awaiting approval:
+
+- **No freeze-time phase.** The data has no frames before `freezeTimeEndTick`, so the phase one-hot becomes live / planted and the phase breakdown becomes live / post-plant. CLAUDE.md and README currently list freeze time.
+- **Start-of-round equipment value = `ctFreezeTimeEndEqVal` / `tFreezeTimeEndEqVal`** (after buying, equal to the first frame's equipment value, so it is causal), not `*RoundStartEqVal` (before buying). Our own buy-type buckets are derived from it; the parser's `*BuyType` and `*RoundSpendMoney` are not used.
+
+## 2026-11-19 — From the EDA (`notebooks/01_explore.ipynb`)
+
+Decided (forced by the data):
+
+- **"Players in a bomb zone" is replaced by "bomb carrier in a bomb zone"** (`t_carrier_in_bombzone`). `isInBombZone` is only set for the bomb carrier, never for CT. Zone presence for other players waits for position features (E6).
+- **Planted means `bombPlantTick < endTick`.** Two rounds record a plant after the round ended.
+- **Equipment goes in per side, not only as a difference.** CT full buys cost ~$5k more than T full buys, so a raw CT − T difference mislabels ordinary full-buy rounds as "CT richer".
+- **No cleaning rule on round length above ~10 frames.** Real fast rounds can be only 40 scored frames (20 s).
+
+Evidence for the open proposals:
+
+- Freeze-end equipment predicts the round winner better than round-start equipment (round-level AUC 0.63 vs 0.57), which supports the `*FreezeTimeEndEqVal` proposal.
+
+## 2026-11-28 — Framing and baseline
+
+- **The project is framed as snapshot vs. RNNs** (written into `CLAUDE.md`).
+- **Snapshot baseline is LightGBM, not XGBoost.** Similar accuracy expected; LightGBM was already in the plan and stack.
+- **Freeze time is not modeled** (approves the 2026-11-19 proposal). ESTA has no frames before `freezeTimeEndTick`. Phase is live / planted; the phase breakdown is live vs. post-plant; H2 now reads "smallest in the first seconds of live play". README and CLAUDE.md updated.
+- **README fixes:** history features belong to Model 2 (README said Model 3); "players in a bomb zone" replaced by "bomb carrier in a bomb zone" per the EDA decision.
+
+## 2026-11-28 — Pre-model decisions (all approved before any model is trained)
+
+Data and split:
+
+1. **Round-context equipment = `ctFreezeTimeEndEqVal` / `tFreezeTimeEndEqVal`** (after buying). Approves the 2026-11-19 proposal.
+2. **Full Inferno download approved** (all 289 demos).
+3. **Split:** match-level 70 / 10 / 20, **stratified by subset (LAN / Online)**, random (not by date). **One fixed split** for every model and seed; seeds only change model initialization / training randomness. Known limitation: the same teams appear in train and test.
+4. **Overtime rounds are kept**, with half = overtime as a context feature.
+
+Judging "memory helps" (fixed in advance):
+
+5. **Headline metric = round-weighted log loss.** Per-frame log loss is reported alongside.
+6. **H1 success criterion:** the 95% paired-bootstrap CI of (GRU − LightGBM snapshot) round-weighted log loss lies entirely below 0. Bootstrap resamples test matches; each model's predictions are first averaged over its 5 seeds.
+7. **All models train per-frame, unweighted** (same as the GRU's masked BCE). Evaluation reports both weightings.
+
+Model details:
+
+8. **MLP snapshot = the GRU with the recurrent layer replaced by feed-forward layers**: same input projection, width, dropout, optimizer and early stopping. GRU vs. MLP then isolates memory.
+9. **E1 gives round context as per-frame features** to every model. `h_0` from context is an E4 variant only.
+10. **Tuning budget:** GRU grid from README §9 (18 configs) with 1 seed each, best config re-run with 5 seeds. LightGBM gets a grid of similar size on the same validation set, best config with 5 seeds.
+11. **Time buckets use seconds since freeze end** (total time into the round), continuing through the plant. Phase is broken out separately.
+
+## 2026-11-28 — Cleaning rules (`src/clean.py`)
+
+Provisional: they drop nothing in Stage A, so they are re-checked on the training split before being final.
+
+- **Drop:** `isWarmup`; `winningSide` not CT/T; fewer than 10 scored frames (5 s); an earlier copy of a repeated `roundNum` (restart: keep the replay).
+- **Flag only, do not drop:** score inconsistencies (tracked per team name, so side swaps are handled), round-number gaps, a demo not starting at round 1, unsorted frames, first frame more than one frame interval from freeze end, scored frame gaps over 1 s, and a short roster where a live player could be missing. Flagged rounds are reviewed by hand before deciding.
+- `weaponFires` and `flashes` are dropped at load time (no planned feature uses them).
+
+## 2026-11-28 — The split (`src/split.py`, `data/processed/split.csv`)
+
+- **Stratified by subset × tercile of the match's CT round-win rate** (terciles within each subset; 6 strata). Each stratum is shuffled with seed 0 and divided 70 / 10 / 20 with largest-remainder rounding. Asked for on 2026-11-28 so that no split is unusually CT- or T-heavy.
+- **Using the win rate to assign splits is not leakage**: it decides only which matches go where, never enters a model, and every model is scored on the same test frames.
+- **The split is fixed.** `python -m src.split` refuses to overwrite `split.csv` without `--force`.
+- **The 5 Stage A demos are pinned to train** (decided 2026-11-28). The EDA compared features by how well they predict the winner (e.g. equipment AUC 0.63 vs 0.57) on those 5 before the split existed, and an unpinned split put 2 of them in test and 1 in val. Pinning keeps the test set unexamined. The other 284 matches are stratified as above. **All further exploration uses training matches only.**
+- Result (final): 205 / 27 / 57 matches (70.9 / 9.3 / 19.7%); CT round-win rate 0.517 / 0.491 / 0.494; plant rate 0.560 / 0.583 / 0.571. The pinned 5 are CT-heavy (61%), which nudges train up. A 2–3 point gap is within match-sampling noise (sd of a split's CT rate ≈ 0.13 / √57 ≈ 0.017) and costs the constant baseline about 0.001 in log loss.
+
+## 2026-11-28 — Cleaning confirmed on the training split
+
+- **No round is dropped** in the 205 training matches (5,435 rounds). The shortest real rounds have 26 scored frames, so the 10-frame minimum only guards against broken rounds. Cleaning rules are final.
+- `short_roster` replaced by **`alive_player_left`**: flags a player who was alive in one frame and missing from the next (mid-round disconnect; 4 training rounds). Dead players leaving the server is harmless and no longer flagged. Flagged rounds are kept: the team really plays a player down, and the features reflect that.
+- `first_frame_off` / `big_gap` (2 Online demos, first frame up to 1 s late, gaps up to 1.04 s) are harmless and kept.
+
+## 2026-11-28 — Features (`src/features.py`)
+
+- **Time:** two features, `t_round` (seconds since freeze end) and `clock_left` (round clock before a plant, bomb clock after; what players see). Settles the deferred time-feature question.
+- **Phase:** one `planted` flag plus `site_a` / `site_b`. A separate phase one-hot would duplicate them.
+- **Start equipment fallback:** if `*FreezeTimeEndEqVal` is 0 (parser error in 2 training rounds, both a map's last round), use the first frame's alive equipment instead. Still causal.
+- **Frames with 0 CT alive are kept as scored** (0.1% of training frames, all T wins: bomb ticking with nobody to defuse, or the last kill just before `endTick`). The round-end rule stays `tick ≥ endTick`, and the frames are the same for every model.
+- History windows are "value now minus value at the latest frame ≥ 2 s / 5 s earlier", counted within the round only. "Seconds since last kill/damage" counts from freeze end until the first event.
+- Output: `data/processed/frames_inferno.parquet`, one row per frame (round-end frames included but marked `scored = False`), unscaled.
+
+Still deferred: buy-type cutoffs (per side, from the training-split economy histogram), needed only for the round-type breakdown in evaluation.
