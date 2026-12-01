@@ -2,12 +2,15 @@
 
     python -m src.train --config configs/constant.yaml
     python -m src.train --config configs/lgbm_snapshot.yaml
+    python -m src.train --config configs/gru.yaml            # also mlp_snapshot.yaml, lstm.yaml
 
 Writes results/metrics/<run_name>/:
     config.yaml           the config as run, plus the chosen hyperparameters
-    run_info.json         seeds, environment, timings, per-seed validation scores
-    tuning.csv            grid results on validation (LightGBM)
-    feature_importance.csv
+    run_info.json         seeds, environment, timings, per-seed validation scores (+ scaler for rnn)
+    tuning.csv            grid results on validation
+    feature_importance.csv   (LightGBM)
+    history.csv           per-epoch train loss and val round-weighted log loss (rnn)
+    checkpoints/seed<k>.pt   best weights per seed (rnn; gitignored)
     predictions.parquet   every scored val/test frame: keys, p_seed<k>, p = seed mean (gitignored)
 
 Then score it with `python -m src.evaluate --run <run_name>`.
@@ -28,7 +31,6 @@ import yaml
 
 from src.evaluate import FRAMES_PARQUET, KEY_COLS, METRICS_DIR, both_weightings
 from src.features import CONTEXT_FEATURES, FRAME_FEATURES, HISTORY_FEATURES
-from src.models.baselines import ConstantModel, lgb_datasets, predict_lgbm, train_lgbm
 from src.utils import environment, set_seeds
 
 FEATURE_GROUPS = {"frame": FRAME_FEATURES, "context": CONTEXT_FEATURES, "history": HISTORY_FEATURES}
@@ -52,6 +54,8 @@ def load_frames(features: list[str], path: Path = FRAMES_PARQUET) -> dict[str, p
 
 
 def run_constant(cfg: dict, data: dict, info: dict) -> dict[int, dict[str, np.ndarray]]:
+    from src.models.baselines import ConstantModel
+
     model = ConstantModel().fit(data["train"])
     info["constant_p"] = model.p_
     info["train_round_ct_rate"] = float(data["train"].groupby("round_key").y.first().mean())
@@ -59,6 +63,9 @@ def run_constant(cfg: dict, data: dict, info: dict) -> dict[int, dict[str, np.nd
 
 
 def run_lgbm(cfg: dict, data: dict, features: list[str], info: dict, out_dir: Path) -> dict[int, dict[str, np.ndarray]]:
+    # imported here, not at the top: an rnn run must never load LightGBM's libomp before torch's (macOS segfault)
+    from src.models.baselines import lgb_datasets, predict_lgbm, train_lgbm
+
     lc = cfg["lgbm"]
     dtrain, dval = lgb_datasets(data["train"], data["val"], features)
     fixed = dict(lc.get("fixed", {}))
@@ -100,6 +107,118 @@ def run_lgbm(cfg: dict, data: dict, features: list[str], info: dict, out_dir: Pa
     return preds
 
 
+def _rnn_predict(model, ds, batch_size: int = 256) -> np.ndarray:
+    """Flattened probabilities in RoundSequences order (round_key, frame_idx)."""
+    import torch
+    from src.dataset import collate
+
+    model.eval()
+    out = []
+    with torch.no_grad():
+        for i in range(0, len(ds), batch_size):
+            x, _, mask, lengths = collate([ds[j] for j in range(i, min(i + batch_size, len(ds)))])
+            p = torch.sigmoid(model(x))
+            out.extend(p[b, :lengths[b]].numpy() for b in range(len(lengths)))
+    return np.concatenate(out).astype(np.float64)
+
+
+def train_rnn(ds: dict, cell: str, hp: dict, rc: dict, seed: int, n_features: int, log_prefix: str = ""):
+    """One model: Adam, masked BCE, clipping, early stopping on val round-weighted log loss."""
+    import copy
+
+    import torch
+    from src.dataset import collate
+    from src.evaluate import frame_logloss
+    from src.models.recurrent import SequenceModel, masked_bce
+
+    set_seeds(seed)
+    model = SequenceModel(n_features, cell=cell, hidden=hp["hidden"], layers=hp["layers"],
+                          dropout=hp["dropout"], proj=rc["proj"])
+    opt = torch.optim.Adam(model.parameters(), lr=rc["lr"])
+    loader = torch.utils.data.DataLoader(ds["train"], batch_size=rc["batch_size"], shuffle=True, collate_fn=collate,
+                                         generator=torch.Generator().manual_seed(seed))
+    yv = np.repeat(ds["val"].y.numpy(), ds["val"].lengths.numpy())
+    rid = np.repeat(np.arange(len(ds["val"])), ds["val"].lengths.numpy())
+    n_val_rounds = len(ds["val"])
+
+    best, best_state, best_epoch, history, t0 = np.inf, None, 0, [], time.time()
+    for epoch in range(1, rc["max_epochs"] + 1):
+        model.train()
+        total, frames = 0.0, 0
+        for x, y, mask, _ in loader:
+            loss = masked_bce(model(x), y, mask)
+            opt.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), rc["clip"])
+            opt.step()
+            total += loss.item() * mask.sum().item()
+            frames += mask.sum().item()
+        pv = _rnn_predict(model, ds["val"])
+        per_round = np.bincount(rid, weights=frame_logloss(yv, pv), minlength=n_val_rounds) / ds["val"].lengths.numpy()
+        val_rw = float(per_round.mean())   # round-weighted log loss, the headline metric
+        history.append({"epoch": epoch, "train_loss": total / frames, "val_rw_logloss": val_rw})
+        if val_rw < best - 1e-6:
+            best, best_state, best_epoch = val_rw, copy.deepcopy(model.state_dict()), epoch
+        elif epoch - best_epoch >= rc["patience"]:
+            break
+    model.load_state_dict(best_state)
+    info = {"best_epoch": best_epoch, "epochs_run": epoch, "val_rw_logloss": best,
+            "seconds": round(time.time() - t0, 1)}
+    print(f"  {log_prefix}{hp} seed {seed} -> val rw logloss {best:.4f} @ epoch {best_epoch}/{epoch} "
+          f"({info['seconds']} s)", flush=True)
+    return model, info, history
+
+
+def run_rnn(cfg: dict, data: dict, features: list[str], info: dict, out_dir: Path) -> dict[int, dict[str, np.ndarray]]:
+    import torch
+    from src.dataset import RoundSequences, Scaler
+
+    rc = cfg["rnn"]
+    torch.set_num_threads(rc.get("threads", 4))
+    info["num_threads"] = torch.get_num_threads()
+    scaler = Scaler.fit(data["train"], features)            # training frames only
+    info["scaler"] = scaler.to_dict()
+    ds = {s: RoundSequences(data[s], scaler) for s in ("train", "val", "test")}
+    for s in ("val", "test"):                                 # prediction order == data order
+        assert ds[s].frame_order.reset_index(drop=True).equals(data[s][["round_key", "frame_idx"]])
+
+    fixed = dict(rc.get("fixed", {}))
+    grid = rc.get("grid") or {}
+    histories = []
+    if grid:
+        names = list(grid)
+        combos = list(itertools.product(*(grid[n] for n in names)))
+        rows = []
+        for i, values in enumerate(combos, 1):
+            hp = {**fixed, **dict(zip(names, values))}
+            _, r, hist = train_rnn(ds, cfg["cell"], hp, rc, rc["tune_seed"], len(features), f"[{i:2d}/{len(combos)}] ")
+            rows.append({**dict(zip(names, values)), **r})
+            histories += [{"stage": "tune", **dict(zip(names, values)), **h} for h in hist]
+            pd.DataFrame(rows).to_csv(out_dir / "tuning.csv", index=False)   # partial results survive a crash
+        tuning = pd.DataFrame(rows).sort_values("val_rw_logloss").reset_index(drop=True)
+        tuning.to_csv(out_dir / "tuning.csv", index=False)
+        best = {n: (tuning.loc[0, n].item() if hasattr(tuning.loc[0, n], "item") else tuning.loc[0, n]) for n in names}
+        info["tuning"] = {"n_configs": len(combos), "seed": rc["tune_seed"], "selected_by": "val round-weighted log loss",
+                          "best": best, "best_val_rw_logloss": float(tuning.loc[0, "val_rw_logloss"])}
+    else:
+        best = {}
+    hp = {**fixed, **best}
+    info["params"] = hp
+
+    preds, per_seed = {}, {}
+    ckpt = out_dir / "checkpoints"
+    ckpt.mkdir(exist_ok=True)
+    for seed in cfg["seeds"]:
+        model, r, hist = train_rnn(ds, cfg["cell"], hp, rc, seed, len(features), "final ")
+        histories += [{"stage": f"seed{seed}", **h} for h in hist]
+        torch.save(model.state_dict(), ckpt / f"seed{seed}.pt")
+        preds[seed] = {s: _rnn_predict(model, ds[s]) for s in ("val", "test")}
+        per_seed[seed] = r
+    info["per_seed_training"] = per_seed
+    pd.DataFrame(histories).to_csv(out_dir / "history.csv", index=False)
+    return preds
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True)
@@ -130,6 +249,8 @@ def main() -> None:
         preds = run_constant(cfg, data, info)
     elif cfg["model"] == "lgbm":
         preds = run_lgbm(cfg, data, features, info, out_dir)
+    elif cfg["model"] == "rnn":
+        preds = run_rnn(cfg, data, features, info, out_dir)
     else:
         raise SystemExit(f"unknown model {cfg['model']!r}")
 

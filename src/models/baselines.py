@@ -9,6 +9,10 @@ from __future__ import annotations
 
 import time
 
+try:  # torch must load its OpenMP runtime before LightGBM's, or torch segfaults on macOS
+    import torch  # noqa: F401
+except ImportError:
+    pass
 import lightgbm as lgb
 import numpy as np
 import pandas as pd

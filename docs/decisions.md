@@ -137,3 +137,15 @@ Still deferred: buy-type cutoffs (per side, from the training-split economy hist
 ## 2026-12-01 — LightGBM grid stays at 18 configs
 
 - The best config (15 leaves, the smallest in the grid) sits at the grid edge, and config differences on validation (0.4207–0.4386) are about the size of seed differences (0.4207–0.4252) with only 27 validation matches. **Decided: keep the agreed 18-config grid for now**, so LightGBM and the GRU keep comparable tuning budgets. Extending to 4 / 7 leaves can be revisited later; if it is, the GRU budget is reconsidered at the same time.
+
+## 2026-12-01 — Neural models: data, architecture, training (`src/dataset.py`, `src/models/recurrent.py`)
+
+- **Sequences hold scored frames only.** Round-end frames (`tick ≥ endTick`) are always the last frames of a round, so dropping them leaves a prefix and changes nothing for a causal model.
+- **Scaling:** per-feature mean / std on the scored training frames (`Scaler`), applied to every split; constant features are only centred. Stored in each run's `run_info.json`.
+- **Padding at the end, explicit masks** (no `pack_padded_sequence`). The models are unidirectional, so padding never reaches a real frame's output; the loss and metrics use real frames only. Random batches of 64 rounds are ~35% padding, acceptable on CPU.
+- **One class for all three cores** (`SequenceModel`): `Linear(d → 64) + ReLU → core → Dropout → Linear(hidden → 1)`. GRU / LSTM: `layers` deep with dropout between layers; MLP: `layers` × [Linear + ReLU] with dropout between them. So with 2 layers both get dropout between the layers and before the head (decision 8). `h_0 = 0` for every round.
+- **Loss:** BCE averaged over the real frames of a batch (per frame, unweighted). **Early stopping** on validation round-weighted log loss, patience 10, max 100 epochs; the best epoch's weights are kept and saved to `checkpoints/seed<k>.pt` (gitignored).
+- **The MLP snapshot gets the same 18-config grid** (hidden × layers × dropout) as the GRU.
+- **Device: CPU, 4 threads per run** (Apple M4). MPS was slower for this GRU (~18 s vs ~10 s per epoch at hidden 128, 2 layers). GRU and MLP grids run side by side.
+- **Reproducibility:** `set_seeds` seeds Python, numpy and torch and turns on deterministic algorithms; the DataLoader shuffles with a seeded generator. Verified: the tuning run and final seed 0 of the same config give identical validation loss.
+- **Import order (macOS crash):** torch segfaults (exit 139) if LightGBM's bundled `libomp` is loaded before torch's. `src/train.py` imports LightGBM only inside the LightGBM branch, and `src/models/baselines.py` imports torch first. Any notebook that uses both must `import torch` before `lightgbm`.

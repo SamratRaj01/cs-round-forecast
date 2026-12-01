@@ -111,7 +111,9 @@ python -m src.features --map inferno
 # train (writes results/metrics/<run_name>/; refuses to overwrite without --force)
 python -m src.train --config configs/constant.yaml        # Model 0, ~2 s
 python -m src.train --config configs/lgbm_snapshot.yaml   # Model 1, 18-config grid + 5 seeds, ~2 min
-python -m src.train --config configs/gru.yaml             # not written yet
+python -m src.train --config configs/gru.yaml             # Model 3, 18-config grid + 5 seeds, CPU, hours
+python -m src.train --config configs/mlp_snapshot.yaml    # MLP snapshot, same grid
+# note: import torch before lightgbm in any one process (macOS libomp segfault otherwise)
 
 # evaluate (test split by default; --split val)
 python -m src.evaluate --run <run_name>

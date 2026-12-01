@@ -1,0 +1,259 @@
+{
+  "run": "mlp_snapshot",
+  "config_file": "configs/mlp_snapshot.yaml",
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "features": [
+    "t_round",
+    "clock_left",
+    "planted",
+    "site_a",
+    "site_b",
+    "bomb_carrier_alive",
+    "carrier_in_bombzone",
+    "smokes",
+    "fires",
+    "ct_alive",
+    "ct_hp",
+    "ct_armor",
+    "ct_helmets",
+    "ct_eq_val",
+    "ct_utility",
+    "t_alive",
+    "t_hp",
+    "t_armor",
+    "t_helmets",
+    "t_eq_val",
+    "t_utility",
+    "ct_defuse_kits",
+    "round_num",
+    "ct_score",
+    "t_score",
+    "second_half",
+    "overtime",
+    "ct_eq_start",
+    "t_eq_start"
+  ],
+  "n_frames": {
+    "train": 1050960,
+    "val": 135499,
+    "test": 286624
+  },
+  "n_rounds": {
+    "train": 5435,
+    "val": 707,
+    "test": 1505
+  },
+  "n_matches": {
+    "train": 205,
+    "val": 27,
+    "test": 57
+  },
+  "environment": {
+    "python": "3.13.11",
+    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "cpu_count": 10,
+    "packages": {
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "scikit-learn": "1.9.1",
+      "lightgbm": "4.7.0",
+      "torch": "2.15.0",
+      "pyarrow": "26.0.1"
+    },
+    "git_commit": "61ef9739a6618a1b2131e81fb60e22ae7e87b81e",
+    "git_dirty": true
+  },
+  "num_threads": 4,
+  "scaler": {
+    "t_round": {
+      "mean": 52.93460258242421,
+      "std": 34.0280580417189
+    },
+    "clock_left": {
+      "mean": 62.609629246634775,
+      "std": 32.02929016261122
+    },
+    "planted": {
+      "mean": 0.17775843038745529,
+      "std": 0.3823092606956356
+    },
+    "site_a": {
+      "mean": 0.0871669711501865,
+      "std": 0.2820795814848871
+    },
+    "site_b": {
+      "mean": 0.09059145923726879,
+      "std": 0.287027257852858
+    },
+    "bomb_carrier_alive": {
+      "mean": 0.6237126056177209,
+      "std": 0.4844534974703705
+    },
+    "carrier_in_bombzone": {
+      "mean": 0.0345046433736774,
+      "std": 0.182521431506913
+    },
+    "smokes": {
+      "mean": 1.0909292456420796,
+      "std": 1.1767453857321402
+    },
+    "fires": {
+      "mean": 0.36344294740047195,
+      "std": 0.7359877504086242
+    },
+    "ct_alive": {
+      "mean": 3.9900586130775673,
+      "std": 1.2982486740860364
+    },
+    "ct_hp": {
+      "mean": 375.6987763568547,
+      "std": 137.4060802521446
+    },
+    "ct_armor": {
+      "mean": 352.4216135723529,
+      "std": 148.529703370758
+    },
+    "ct_helmets": {
+      "mean": 2.410867207124914,
+      "std": 1.8041216896870118
+    },
+    "ct_eq_val": {
+      "mean": 18627.040610489457,
+      "std": 9963.638653447604
+    },
+    "ct_utility": {
+      "mean": 6.064859747278678,
+      "std": 5.272219139933361
+    },
+    "t_alive": {
+      "mean": 3.9578651899215953,
+      "std": 1.3361502270855983
+    },
+    "t_hp": {
+      "mean": 356.39224899139833,
+      "std": 146.89607167887868
+    },
+    "t_armor": {
+      "mean": 337.6796015071934,
+      "std": 149.2538922842856
+    },
+    "t_helmets": {
+      "mean": 3.2836539925401538,
+      "std": 1.796653065110878
+    },
+    "t_eq_val": {
+      "mean": 16630.240018649616,
+      "std": 8455.832963463377
+    },
+    "t_utility": {
+      "mean": 5.8631632031666285,
+      "std": 5.0506942821212775
+    },
+    "ct_defuse_kits": {
+      "mean": 1.7534368577300754,
+      "std": 1.5664260331429218
+    },
+    "round_num": {
+      "mean": 14.065076691786556,
+      "std": 8.201715894334708
+    },
+    "ct_score": {
+      "mean": 6.446489875922966,
+      "std": 4.503263635897103
+    },
+    "t_score": {
+      "mean": 6.618586815863591,
+      "std": 4.657783999104326
+    },
+    "second_half": {
+      "mean": 0.40769677247468983,
+      "std": 0.4914062618530729
+    },
+    "overtime": {
+      "mean": 0.018475489076653726,
+      "std": 0.13466308098373575
+    },
+    "ct_eq_start": {
+      "mean": 22662.282532161073,
+      "std": 9614.722205643538
+    },
+    "t_eq_start": {
+      "mean": 20550.548974271143,
+      "std": 8048.769165772743
+    }
+  },
+  "tuning": {
+    "n_configs": 18,
+    "seed": 0,
+    "selected_by": "val round-weighted log loss",
+    "best": {
+      "hidden": 128,
+      "layers": 1,
+      "dropout": 0.4
+    },
+    "best_val_rw_logloss": 0.4169401907292691
+  },
+  "params": {
+    "hidden": 128,
+    "layers": 1,
+    "dropout": 0.4
+  },
+  "per_seed_training": {
+    "0": {
+      "best_epoch": 18,
+      "epochs_run": 28,
+      "val_rw_logloss": 0.4169401907292691,
+      "seconds": 31.9
+    },
+    "1": {
+      "best_epoch": 30,
+      "epochs_run": 40,
+      "val_rw_logloss": 0.41826755281703953,
+      "seconds": 45.6
+    },
+    "2": {
+      "best_epoch": 15,
+      "epochs_run": 25,
+      "val_rw_logloss": 0.41768531217792837,
+      "seconds": 29.3
+    },
+    "3": {
+      "best_epoch": 16,
+      "epochs_run": 26,
+      "val_rw_logloss": 0.4176534085474216,
+      "seconds": 28.3
+    },
+    "4": {
+      "best_epoch": 14,
+      "epochs_run": 24,
+      "val_rw_logloss": 0.4190615474943338,
+      "seconds": 26.2
+    }
+  },
+  "val_seed_mean": {
+    "per_frame": {
+      "logloss": 0.43216656893686334,
+      "brier": 0.14516391782768723,
+      "ece": 0.027095056478921783,
+      "accuracy": 0.7656883076627872,
+      "auc": 0.8712020638272724
+    },
+    "round_weighted": {
+      "logloss": 0.4157716505357046,
+      "brier": 0.13854854817263082,
+      "ece": 0.01471002738402364,
+      "accuracy": 0.7823558134349617,
+      "auc": 0.8827302825594276
+    },
+    "n_frames": 135499,
+    "n_rounds": 707,
+    "n_matches": 27
+  },
+  "seconds_total": 898.7
+}

@@ -2,10 +2,10 @@
 
 ## Current status
 
-- **Stage:** C (models). Model 0 (constant) and Model 1 (LightGBM snapshot) trained and scored; evaluation code done.
-- **Done:** schema, EDA (training split), pre-model decisions, load / clean / split / features, `src/evaluate.py`, `src/train.py`, Models 0 and 1 (LightGBM), 27 unit tests
-- **Waiting on:** nothing
-- **Next step:** `src/dataset.py` (padding, masks, scalers fit on train) → MLP snapshot and GRU in `src/models/recurrent.py`; Model 2 (LightGBM + history features) is a config change
+- **Stage:** C (models). Models 0 and 1 (LightGBM) done. Neural pipeline built and tested; MLP snapshot done; **GRU grid running** (18 configs, then best × 5 seeds).
+- **Done:** schema, EDA (training split), pre-model decisions, load / clean / split / features, evaluation, Models 0 and 1 (LightGBM), `src/dataset.py`, `src/models/recurrent.py`, 40 unit tests
+- **Waiting on:** GRU training run
+- **Next step:** evaluate the GRU, then the headline comparison (GRU vs. LightGBM, paired bootstrap); then Model 2 (LightGBM + history features)
 
 ## Open questions
 
@@ -17,6 +17,22 @@ None open. Settled questions, with dates (details in `decisions.md`):
 4. ~~LightGBM's best config sits at the grid edge.~~ Decided 2026-12-01: keep the agreed 18-config grid (see `decisions.md`).
 
 ## Log
+
+### 2026-12-01: neural-model pipeline (dataset, GRU / LSTM / MLP)
+
+- Wrote `src/dataset.py` (train-only scaler, one sequence per round of scored frames, end padding, masks), `src/models/recurrent.py` (`SequenceModel` with a GRU, LSTM or MLP core; masked BCE), the rnn branch of `src/train.py`, `configs/gru.yaml`, `configs/mlp_snapshot.yaml`, `tests/test_dataset.py`. 40 tests pass.
+- Checks on real data: 5,435 / 707 / 1,505 rounds; frames per split equal the parquet's scored frames; sequence length median ~197, max 312; validation features under the training scaler have means within ±0.08 and std 0.98–1.14; the scaler's CT-equipment mean equals the EDA's training mean. Random batches are ~35% padding.
+- CPU beat MPS (~10 s vs ~18 s per epoch, hidden 128 × 2 layers), so training runs on CPU, 4 threads per run.
+- Found and fixed a segfault: torch crashes if LightGBM's `libomp` loads first. LightGBM is now imported lazily in `src/train.py`, and `baselines.py` imports torch first.
+- Smoke test (hidden 16, 2 epochs) ran end to end and was deleted: val round-weighted log loss 0.4305 already (LightGBM 0.4207); reproducible across the tuning and final seed-0 runs.
+- Launched the GRU and MLP-snapshot grids.
+
+### 2026-12-01: MLP snapshot
+
+- Grid of 18 in 15 min (CPU, alongside the GRU). Best: hidden 128, 1 layer, dropout 0.4 (val 0.4169); configs span 0.4169–0.4216, and 2-layer × 256 is worst. 5 seeds: val 0.4169–0.4191, best epochs 14–30.
+- Test (seed mean): round-weighted log loss **0.4230** [0.4071, 0.4379], per frame 0.4406, Brier 0.142, AUC 0.878, ECE 0.010; across seeds 0.4251 ± 0.0011. One random frame per round: 0.4256.
+- **MLP − LightGBM snapshot: −0.0070 [−0.0122, −0.0019]** (paired, 57 test matches). The neural snapshot is slightly better than LightGBM, mostly at 40–140 s; equal in the first 20 s; worse at 140 s+. So the GRU-vs-LightGBM headline will mix model family with memory; GRU vs. MLP isolates memory (decision 8).
+- Validation loss wobbles ~±0.005 between epochs (constant lr 1e-3), with the same pattern across configs that share a seed (same batch order). Early stopping therefore partly picks a lucky epoch; config gaps are within this noise. Selection uses validation only, so test is unaffected, and the same protocol applies to the GRU.
 
 ### 2026-12-01: Model 0, Model 1 (LightGBM), evaluation
 

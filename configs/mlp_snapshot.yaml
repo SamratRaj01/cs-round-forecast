@@ -1,0 +1,21 @@
+# Model 1 (neural control): the GRU with the recurrent layer replaced by feed-forward layers (decision 8).
+# Sees the current frame + round context only. Same projection, widths, dropout, optimizer, early stopping, grid.
+# Grid (README §9, 18 configs, seed 0) chosen on validation round-weighted log loss, then best x 5 seeds.
+run_name: mlp_snapshot
+model: rnn
+cell: mlp
+features: [frame, context]
+seeds: [0, 1, 2, 3, 4]
+rnn:
+  proj: 64              # Linear(d -> 64) + ReLU before the core
+  batch_size: 64        # rounds per batch, padded and masked
+  lr: 0.001
+  clip: 1.0
+  max_epochs: 100
+  patience: 10          # epochs without a val improvement
+  threads: 4
+  grid:
+    hidden: [64, 128, 256]
+    layers: [1, 2]
+    dropout: [0.0, 0.2, 0.4]
+  tune_seed: 0
