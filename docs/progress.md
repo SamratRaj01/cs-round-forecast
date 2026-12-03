@@ -2,10 +2,10 @@
 
 ## Current status
 
-- **Stage:** C (models). Models 0 and 1 (LightGBM) done. Neural pipeline built and tested; MLP snapshot done; **GRU grid running** (18 configs, then best × 5 seeds).
+- **Stage:** C (models). Models 0, 1 (LightGBM, MLP) and 3 (GRU) done and evaluated; headline comparison run.
 - **Done:** schema, EDA (training split), pre-model decisions, load / clean / split / features, evaluation, Models 0 and 1 (LightGBM), `src/dataset.py`, `src/models/recurrent.py`, 40 unit tests
-- **Waiting on:** GRU training run
-- **Next step:** evaluate the GRU, then the headline comparison (GRU vs. LightGBM, paired bootstrap); then Model 2 (LightGBM + history features)
+- **Waiting on:** nothing
+- **Next step:** Model 2 (LightGBM + history features); then LSTM (optional) and E4/E5
 
 ## Open questions
 
@@ -17,6 +17,22 @@ None open. Settled questions, with dates (details in `decisions.md`):
 4. ~~LightGBM's best config sits at the grid edge.~~ Decided 2026-12-01: keep the agreed 18-config grid (see `decisions.md`).
 
 ## Log
+
+### 2026-12-03: GRU results and headline comparison
+
+- Grid finished (18 configs; 4 run after the resume, 2,846 s for those plus 5 seeds). Best: hidden 256, 1 layer, dropout 0.2 (val 0.4165); the three 256 × 1 configs were the top three, 2-layer configs were all worse. Final seed 0 reproduced the tuning score exactly. 5 seeds: val 0.4165–0.4189, best epochs 9–23. Seed-mean val 0.4146.
+- Test (seed mean): round-weighted log loss **0.4231** [0.4078, 0.4374], per frame 0.4400, Brier 0.142, AUC 0.877, ECE 0.015; across seeds 0.4264 ± 0.0030. One random frame per round: 0.4261.
+- **Headline: GRU − LightGBM = −0.0068 [−0.0119, −0.0017]** (paired, 57 test matches). The CI lies entirely below 0, so H1 is met as pre-registered.
+- **But GRU − MLP snapshot = +0.0001 [−0.0015, +0.0019].** The GRU's gain over LightGBM is the same size as the MLP's (−0.0070), so it comes from the neural model family, not from memory. With round context as per-frame input, remembering the round adds nothing measurable on Inferno.
+- By time, GRU ≈ MLP in every 20 s bucket up to 140 s (within ±0.003). The one visible gap is 140 s+ (GRU 0.072, MLP 0.107, LightGBM 0.090), late post-plant frames from few rounds; not tested with a CI. By phase: live 0.491 vs 0.492, planted 0.175 vs 0.175.
+- Outputs: `results/metrics/gru/`, `compare_lgbm_snapshot_vs_gru_vs_mlp_snapshot_vs_constant/`, `compare_mlp_snapshot_vs_gru/`, figures under `results/figures/`.
+
+### 2026-12-02: GRU run resumed
+
+- The first GRU run had stopped after 14 of 18 grid configs (last write 2026-12-01 11:06; no process left, no seed runs). Probably the Mac slept: one config took 1,500 s against ~200 s for its neighbours.
+- Added `--resume` to `src/train.py` (rnn only): keeps the run directory, skips configs already in `tuning.csv`, and now also saves `history.csv` after each config. `tests/test_train.py` (3 tests); 43 pass. Relaunched under `caffeinate -i` for the 4 missing configs (256 hidden) plus best × 5 seeds.
+- Partial grid, validation only: best so far 256 × 1 × 0.2 at 0.4165, vs. MLP snapshot 0.4169 and LightGBM 0.4207. GRU and MLP are within the epoch-to-epoch noise (±0.005).
+- Ticked the MLP snapshot in the checklist (it was done on 2026-12-01 but not ticked).
 
 ### 2026-12-01: neural-model pipeline (dataset, GRU / LSTM / MLP)
 

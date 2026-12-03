@@ -44,14 +44,14 @@ Tick items as they are finished. What happened in each step is in [`progress.md`
 - [x] Seeds set everywhere (numpy, torch, lightgbm) and recorded (`src/utils.set_seeds`; seeds + environment in each run's `run_info.json`)
 - [x] Model 0: constant (training CT win rate)
 - [x] Model 1: LightGBM snapshot
-- [ ] Model 1: MLP snapshot
+- [x] Model 1: MLP snapshot
 - [x] History features (README §5): built in `src/features.py`
 - [ ] Model 2: snapshot + history features
 - [x] `src/dataset.py`: padding and masks
 - [x] Unit test: padding masks (`tests/test_dataset.py`, plus causality, padding invariance, fresh hidden state, MLP has no memory)
-- [ ] Model 3: GRU (hidden state reset every round)
+- [x] Model 3: GRU (hidden state reset every round)
 - [ ] Model 3b: LSTM (optional)
-- [ ] Hyperparameter tuning on validation (GRU and LightGBM) (LightGBM done: 18 configs, `results/metrics/lgbm_snapshot/tuning.csv`)
+- [x] Hyperparameter tuning on validation (GRU and LightGBM; 18 configs each, `results/metrics/*/tuning.csv`)
 
 ## 4. Evaluation
 

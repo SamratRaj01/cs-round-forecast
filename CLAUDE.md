@@ -112,6 +112,8 @@ python -m src.features --map inferno
 python -m src.train --config configs/constant.yaml        # Model 0, ~2 s
 python -m src.train --config configs/lgbm_snapshot.yaml   # Model 1, 18-config grid + 5 seeds, ~2 min
 python -m src.train --config configs/gru.yaml             # Model 3, 18-config grid + 5 seeds, CPU, hours
+python -m src.train --config configs/gru.yaml --resume    # rnn: continue an interrupted grid (skips configs in tuning.csv)
+# long runs: prefix with `caffeinate -i` so the Mac does not sleep mid-run
 python -m src.train --config configs/mlp_snapshot.yaml    # MLP snapshot, same grid
 # note: import torch before lightgbm in any one process (macOS libomp segfault otherwise)
 

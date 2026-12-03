@@ -3,6 +3,7 @@
     python -m src.train --config configs/constant.yaml
     python -m src.train --config configs/lgbm_snapshot.yaml
     python -m src.train --config configs/gru.yaml            # also mlp_snapshot.yaml, lstm.yaml
+    python -m src.train --config configs/gru.yaml --resume   # rnn: keep the run dir, skip grid configs in tuning.csv
 
 Writes results/metrics/<run_name>/:
     config.yaml           the config as run, plus the chosen hyperparameters
@@ -107,6 +108,14 @@ def run_lgbm(cfg: dict, data: dict, features: list[str], info: dict, out_dir: Pa
     return preds
 
 
+def pending_combos(combos: list[tuple], names: list[str], done: pd.DataFrame | None) -> list[tuple[int, tuple]]:
+    """(1-based index, values) of the grid configs not already in `done` (a partial tuning.csv)."""
+    if done is None or done.empty:
+        return list(enumerate(combos, 1))
+    finished = {tuple(float(v) for v in row) for row in done[names].itertuples(index=False)}
+    return [(i, c) for i, c in enumerate(combos, 1) if tuple(float(v) for v in c) not in finished]
+
+
 def _rnn_predict(model, ds, batch_size: int = 256) -> np.ndarray:
     """Flattened probabilities in RoundSequences order (round_key, frame_idx)."""
     import torch
@@ -169,7 +178,8 @@ def train_rnn(ds: dict, cell: str, hp: dict, rc: dict, seed: int, n_features: in
     return model, info, history
 
 
-def run_rnn(cfg: dict, data: dict, features: list[str], info: dict, out_dir: Path) -> dict[int, dict[str, np.ndarray]]:
+def run_rnn(cfg: dict, data: dict, features: list[str], info: dict, out_dir: Path,
+            resume: bool = False) -> dict[int, dict[str, np.ndarray]]:
     import torch
     from src.dataset import RoundSequences, Scaler
 
@@ -188,13 +198,26 @@ def run_rnn(cfg: dict, data: dict, features: list[str], info: dict, out_dir: Pat
     if grid:
         names = list(grid)
         combos = list(itertools.product(*(grid[n] for n in names)))
-        rows = []
-        for i, values in enumerate(combos, 1):
+        # each config re-seeds itself (set_seeds in train_rnn), so configs finished before a crash stay valid
+        done = None
+        if resume and (out_dir / "tuning.csv").exists():
+            done = pd.read_csv(out_dir / "tuning.csv")
+            assert set(names) <= set(done.columns), f"tuning.csv columns {list(done.columns)} do not match grid {names}"
+        if resume and (out_dir / "history.csv").exists():
+            histories = pd.read_csv(out_dir / "history.csv").to_dict("records")
+        rows = [] if done is None else done.to_dict("records")
+        todo = pending_combos(combos, names, done)
+        if done is not None:
+            print(f"resuming: {len(combos) - len(todo)} of {len(combos)} configs already in tuning.csv", flush=True)
+            info["tuning_resumed_configs"] = len(combos) - len(todo)
+        for i, values in todo:
             hp = {**fixed, **dict(zip(names, values))}
             _, r, hist = train_rnn(ds, cfg["cell"], hp, rc, rc["tune_seed"], len(features), f"[{i:2d}/{len(combos)}] ")
             rows.append({**dict(zip(names, values)), **r})
             histories += [{"stage": "tune", **dict(zip(names, values)), **h} for h in hist]
             pd.DataFrame(rows).to_csv(out_dir / "tuning.csv", index=False)   # partial results survive a crash
+            pd.DataFrame(histories).to_csv(out_dir / "history.csv", index=False)
+        assert len(rows) == len(combos), f"{len(rows)} tuning rows for {len(combos)} configs"
         tuning = pd.DataFrame(rows).sort_values("val_rw_logloss").reset_index(drop=True)
         tuning.to_csv(out_dir / "tuning.csv", index=False)
         best = {n: (tuning.loc[0, n].item() if hasattr(tuning.loc[0, n], "item") else tuning.loc[0, n]) for n in names}
@@ -223,16 +246,22 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True)
     ap.add_argument("--force", action="store_true", help="overwrite an existing run directory")
+    ap.add_argument("--resume", action="store_true",
+                    help="rnn only: keep an interrupted run directory and skip grid configs already in its tuning.csv")
     args = ap.parse_args()
+    if args.force and args.resume:
+        raise SystemExit("--force and --resume are mutually exclusive")
 
     cfg = yaml.safe_load(Path(args.config).read_text())
     run = cfg["run_name"]
     out_dir = METRICS_DIR / run
-    if out_dir.exists():
+    if args.resume and cfg["model"] != "rnn":
+        raise SystemExit("--resume is only supported for rnn runs")
+    if out_dir.exists() and not args.resume:
         if not args.force:
-            raise SystemExit(f"{out_dir} exists; pass --force to overwrite")
+            raise SystemExit(f"{out_dir} exists; pass --force to overwrite or --resume to continue")
         shutil.rmtree(out_dir)
-    out_dir.mkdir(parents=True)
+    out_dir.mkdir(parents=True, exist_ok=args.resume)
 
     features = feature_list(cfg["features"])
     t0 = time.time()
@@ -250,7 +279,7 @@ def main() -> None:
     elif cfg["model"] == "lgbm":
         preds = run_lgbm(cfg, data, features, info, out_dir)
     elif cfg["model"] == "rnn":
-        preds = run_rnn(cfg, data, features, info, out_dir)
+        preds = run_rnn(cfg, data, features, info, out_dir, resume=args.resume)
     else:
         raise SystemExit(f"unknown model {cfg['model']!r}")
 
