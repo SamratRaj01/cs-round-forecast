@@ -9,10 +9,8 @@ from __future__ import annotations
 
 import time
 
-try:  # torch must load its OpenMP runtime before LightGBM's, or torch segfaults on macOS
-    import torch  # noqa: F401
-except ImportError:
-    pass
+# Never import torch here: torch and LightGBM each bundle libomp on macOS, and whichever loads second
+# segfaults when it runs. Each branch of src/train.py loads only its own library (tests/test_runtime_isolation.py).
 import lightgbm as lgb
 import numpy as np
 import pandas as pd

@@ -115,7 +115,8 @@ python -m src.train --config configs/gru.yaml             # Model 3, 18-config g
 python -m src.train --config configs/gru.yaml --resume    # rnn: continue an interrupted grid (skips configs in tuning.csv)
 # long runs: prefix with `caffeinate -i` so the Mac does not sleep mid-run
 python -m src.train --config configs/mlp_snapshot.yaml    # MLP snapshot, same grid
-# note: import torch before lightgbm in any one process (macOS libomp segfault otherwise)
+python -m src.train --config configs/lgbm_history.yaml   # Model 2, same grid as Model 1, ~2 min
+# note: never load torch and lightgbm in one process (macOS libomp segfault, either order)
 
 # evaluate (test split by default; --split val)
 python -m src.evaluate --run <run_name>

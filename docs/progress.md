@@ -2,14 +2,16 @@
 
 ## Current status
 
-- **Stage:** C (models). Models 0, 1 (LightGBM, MLP) and 3 (GRU) done and evaluated; headline comparison run.
+- **Stage:** C (models). E1 complete: Models 0, 1 (LightGBM, MLP), 2 (LightGBM + history) and 3 (GRU) trained and evaluated.
 - **Done:** schema, EDA (training split), pre-model decisions, load / clean / split / features, evaluation, Models 0 and 1 (LightGBM), `src/dataset.py`, `src/models/recurrent.py`, 40 unit tests
 - **Waiting on:** nothing
-- **Next step:** Model 2 (LightGBM + history features); then LSTM (optional) and E4/E5
+- **Next step:** to decide (see open question 5)
 
 ## Open questions
 
-None open. Settled questions, with dates (details in `decisions.md`):
+5. **What next, given memory adds nothing on Inferno?** Options: E5 (GRU without round context), H2 per-bucket CIs (incl. the 140 s+ gap), MLP + history (same-family check for H3), LSTM, E4.
+
+Settled questions, with dates (details in `decisions.md`):
 
 1. ~~Freeze time has no frames.~~ Decided 2026-11-28: not modeled.
 2. ~~Which "start-of-round equipment value"?~~ Decided 2026-11-28: `*FreezeTimeEndEqVal`.
@@ -17,6 +19,16 @@ None open. Settled questions, with dates (details in `decisions.md`):
 4. ~~LightGBM's best config sits at the grid edge.~~ Decided 2026-12-01: keep the agreed 18-config grid (see `decisions.md`).
 
 ## Log
+
+### 2026-12-03: Model 2 (LightGBM + history features); LightGBM segfault fixed
+
+- First Model 2 run segfaulted (exit 139) before the first tree; so did Model 1's config. Cause: the 12-01 fix for the torch crash made `baselines.py` import torch first, and LightGBM then crashes when it trains (two `libomp` runtimes; whichever loads second crashes). Removed the import, made `set_seeds` not import torch, added `tests/test_runtime_isolation.py` (subprocess). 44 tests pass. Model 1 re-run after the fix reproduced its committed validation scores bit for bit, then the re-run was deleted. Details in `decisions.md`.
+- Model 2 = Model 1 + 12 history features, same 18-config grid (~2 min). Best: lr 0.1, 15 leaves, min child 100 (val 0.4212; grid edge again). 5 seeds: val 0.4212–0.4248; seed mean 0.4217 (Model 1: 0.4216).
+- Test (seed mean): round-weighted log loss **0.4290** [0.4156, 0.4416], per frame 0.4442, Brier 0.143, AUC 0.877, ECE 0.023; across seeds 0.4306 ± 0.0016.
+- **History − snapshot (LightGBM): −0.0009 [−0.0031, +0.0011]**: no measurable gain. The 12 history features take 0.3% of total gain. They are not broken: all vary, ranges are plausible, univariate AUC 0.51–0.61 (grenades thrown highest). They are redundant given the current frame.
+- **GRU − LightGBM + history: −0.0059 [−0.0110, −0.0009].** Same picture as before: the neural models beat LightGBM by ~0.007 with or without history, and GRU ≈ MLP.
+- **E1 summary (test, round-weighted log loss):** constant 0.6937, LightGBM 0.4299, LightGBM + history 0.4290, MLP 0.4230, GRU 0.4231. H1 met as pre-registered but explained by model family; H3: hand-made history captures nothing either; so neither learned nor hand-made memory helps on Inferno once the current frame and round context are known.
+- By time and phase, Model 2 tracks Model 1 within ±0.004 everywhere (post-plant 0.181 vs 0.180).
 
 ### 2026-12-03: GRU results and headline comparison
 

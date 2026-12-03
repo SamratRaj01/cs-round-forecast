@@ -46,7 +46,7 @@ Tick items as they are finished. What happened in each step is in [`progress.md`
 - [x] Model 1: LightGBM snapshot
 - [x] Model 1: MLP snapshot
 - [x] History features (README §5): built in `src/features.py`
-- [ ] Model 2: snapshot + history features
+- [x] Model 2: snapshot + history features
 - [x] `src/dataset.py`: padding and masks
 - [x] Unit test: padding masks (`tests/test_dataset.py`, plus causality, padding invariance, fresh hidden state, MLP has no memory)
 - [x] Model 3: GRU (hidden state reset every round)
@@ -67,8 +67,8 @@ Tick items as they are finished. What happened in each step is in [`progress.md`
 
 ## 5. Experiments
 
-- [ ] E1: Models 0, 1, 2, 3 on Inferno
-- [ ] E2: log loss by time into round and by phase
+- [x] E1: Models 0, 1, 2, 3 on Inferno (`compare_lgbm_snapshot_vs_lgbm_history_vs_gru_vs_mlp_snapshot`)
+- [ ] E2: log loss by time into round and by phase (tables and plots done; per-bucket paired CIs for H2 not yet)
 - [ ] E3: GRU vs. LSTM
 - [ ] E4: round context as features vs. as `h_0`
 - [ ] E5: GRU without round context

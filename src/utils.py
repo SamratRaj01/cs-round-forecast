@@ -12,13 +12,15 @@ import numpy as np
 
 
 def set_seeds(seed: int) -> None:
-    """Seed Python, numpy and (if installed) torch. LightGBM takes its seed as a parameter."""
+    """Seed Python, numpy and torch (if the caller already imported it). LightGBM takes its seed as a parameter.
+
+    torch is never imported here: loading it into a LightGBM process can segfault (two OpenMP runtimes).
+    """
     random.seed(seed)
     np.random.seed(seed)
     os.environ["PYTHONHASHSEED"] = str(seed)
-    try:
-        import torch
-    except ImportError:
+    torch = sys.modules.get("torch")
+    if torch is None:
         return
     torch.manual_seed(seed)
     torch.use_deterministic_algorithms(True, warn_only=True)

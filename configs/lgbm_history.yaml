@@ -1,0 +1,18 @@
+# Model 2: LightGBM snapshot + hand-made history features (README §5). Same grid and seeds as Model 1.
+# Grid (18 configs, seed 0) chosen on validation round-weighted log loss, then the best config x 5 seeds.
+run_name: lgbm_history
+model: lgbm
+features: [frame, context, history]
+seeds: [0, 1, 2, 3, 4]
+lgbm:
+  fixed:
+    feature_fraction: 0.8     # subsampling makes seeds matter (otherwise all 5 seeds are identical)
+    bagging_fraction: 0.8
+    bagging_freq: 1
+  grid:
+    learning_rate: [0.03, 0.1]
+    num_leaves: [15, 63, 255]
+    min_child_samples: [100, 1000, 5000]   # frames within a round are correlated: large leaves
+  tune_seed: 0
+  num_boost_round: 5000
+  early_stopping_rounds: 100
