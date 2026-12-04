@@ -68,11 +68,11 @@ Tick items as they are finished. What happened in each step is in [`progress.md`
 ## 5. Experiments
 
 - [x] E1: Models 0, 1, 2, 3 on Inferno (`compare_lgbm_snapshot_vs_lgbm_history_vs_gru_vs_mlp_snapshot`)
-- [ ] E2: log loss by time into round and by phase (tables and plots done; per-bucket paired CIs for H2 not yet)
+- [x] E2: log loss by time into round and by phase (tables, plots, per-bucket paired CIs: `paired_by_*`)
 - [ ] E3: GRU vs. LSTM
 - [ ] E4: round context as features vs. as `h_0`
 - [ ] E5: GRU without round context
-- [ ] E6: player-position features (optional)
+- [ ] E6: player-position features (all three models run with E1 architectures; per-bucket CIs done: late GRU-vs-MLP gap is an MLP weakness; full grid running)
 - [ ] E7: repeat E1 on Mirage (optional)
 - [ ] E8: all maps with a map embedding (stretch)
 

@@ -4,27 +4,32 @@ import copy
 import numpy as np
 import pytest
 
-from src.features import ALL_FEATURES, CONTEXT_FEATURES, round_features
+from src.features import ALL_FEATURES, CONTEXT_FEATURES, POSITION_FEATURES, round_features
 
 RATE = 128
 T0 = 10_000          # freeze end
 STEP = 64            # 0.5 s
+SITES = {"A": (0.0, 0.0, 0.0), "B": (3000.0, 0.0, 0.0)}   # NEAR_SITE_RADIUS is 1000
 
 
-def player(sid, alive=True, hp=100, bomb=False, zone=False, kit=False):
+def player(sid, alive=True, hp=100, bomb=False, zone=False, kit=False, x=0.0, spotters=()):
     return {"steamID": sid, "isAlive": alive, "hp": hp if alive else 0, "armor": 100 if alive else 0,
             "hasHelmet": alive, "equipmentValue": 4000, "hasDefuse": kit and alive,
-            "hasBomb": bomb and alive, "isInBombZone": zone and alive}
+            "hasBomb": bomb and alive, "isInBombZone": zone and alive,
+            "x": x, "y": 0.0, "z": 0.0, "velocityX": 3.0, "velocityY": 4.0, "velocityZ": 0.0,
+            "spotters": list(spotters)}
 
 
 def make_round(n_frames=60, end_frame=50, plant_frame=None, winner="CT", kill_frame=20):
     frames = []
     for j in range(n_frames):
         ct_dead = j >= kill_frame  # one CT player dies at kill_frame
-        ct = [player(i, alive=not (i == 0 and ct_dead), kit=True) for i in range(5)]
-        t = [player(10 + i, bomb=(i == 0), zone=(j >= 30)) for i in range(5)]
+        # CT players stand on a line from site A (x = 0) towards site B (x = 3000); T players stand on A
+        ct = [player(i, alive=not (i == 0 and ct_dead), kit=True, x=500.0 * i) for i in range(5)]
+        t = [player(10 + i, bomb=(i == 0), zone=(j >= 30), spotters=(1,) if i == 0 else ()) for i in range(5)]
         frames.append({
             "tick": T0 + j * STEP,
+            "bomb": None if j == 3 else {"x": 3000.0 if j >= 10 else 0.0, "y": 0.0, "z": 0.0},
             "bombsite": "A" if plant_frame is not None and j >= plant_frame else "",
             "smokes": [{}] * (j % 3), "fires": [],
             "ct": {"players": ct, "totalUtility": 8},
@@ -109,7 +114,44 @@ def test_features_are_causal():
     future["kills"].append({"tick": T0 + (k + 3) * STEP, "victimSide": "T"})
     future["damages"].append({"tick": T0 + (k + 1) * STEP})
     future["grenades"].append({"throwTick": T0 + (k + 2) * STEP, "throwerSide": "T"})
-    a, b = round_features(base, RATE), round_features(future, RATE)
+    for f in future["frames"][k + 1:]:
+        f["bomb"] = {"x": 9999.0, "y": 0.0, "z": 0.0}
+        f["ct"]["players"][1]["x"] = 2999.0
+    a, b = round_features(base, RATE, SITES), round_features(future, RATE, SITES)
     for name in ALL_FEATURES:
         np.testing.assert_array_equal(a[name][: k + 1], b[name][: k + 1], err_msg=name)
     assert not np.array_equal(a["t_alive"], b["t_alive"])   # the change itself is visible later
+
+
+def test_position_values():
+    out = round_features(make_round(kill_frame=20), RATE, SITES)
+    # CT at x = 0, 500, 1000, 1500, 2000; player at x = 0 dies at frame 20. "Near" is strictly < 1000.
+    assert out["ct_dist_a_min"][19] == 0 and out["ct_dist_a_min"][20] == 500
+    assert out["ct_dist_a_mean"][19] == pytest.approx(1000) and out["ct_dist_a_mean"][20] == pytest.approx(1250)
+    assert out["ct_dist_b_min"][19] == 1000 and out["ct_dist_b_mean"][19] == pytest.approx(2000)
+    assert out["ct_near_a"][19] == 2 and out["ct_near_a"][20] == 1 and out["ct_near_b"][19] == 0
+    assert out["ct_spread"][19] == pytest.approx(600)            # mean distance to the team centroid
+    assert out["ct_speed"][19] == pytest.approx(5)               # horizontal: sqrt(3^2 + 4^2)
+    assert out["t_near_a"][0] == 5 and out["t_dist_a_mean"][0] == 0
+    assert out["t_spotted"][0] == 1 and out["ct_spotted"][0] == 0
+    assert out["bomb_dist_a"][9] == 0 and out["bomb_dist_b"][10] == 0 and out["bomb_dist_a"][10] == 3000
+
+
+def test_bomb_position_missing_carries_last_value():
+    out = round_features(make_round(), RATE, SITES)   # frame 3 has no bomb position
+    assert out["bomb_dist_a"][3] == out["bomb_dist_a"][2] and out["bomb_dist_b"][3] == out["bomb_dist_b"][2]
+
+
+def test_side_with_nobody_alive_gets_zeros():
+    rnd = make_round()
+    for p in rnd["frames"][5]["t"]["players"]:
+        p.update(isAlive=False, hp=0)
+    out = round_features(rnd, RATE, SITES)
+    for name in [n for n in POSITION_FEATURES if n.startswith("t_")]:
+        assert out[name][5] == 0, name
+
+
+def test_position_features_need_sites():
+    out = round_features(make_round(), RATE)            # no sites: position group left at zero
+    for name in POSITION_FEATURES:
+        assert not out[name].any(), name

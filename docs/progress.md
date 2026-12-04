@@ -2,14 +2,14 @@
 
 ## Current status
 
-- **Stage:** C (models). E1 complete: Models 0, 1 (LightGBM, MLP), 2 (LightGBM + history) and 3 (GRU) trained and evaluated.
-- **Done:** schema, EDA (training split), pre-model decisions, load / clean / split / features, evaluation, Models 0 and 1 (LightGBM), `src/dataset.py`, `src/models/recurrent.py`, 40 unit tests
-- **Waiting on:** nothing
-- **Next step:** to decide (see open question 5)
+- **Stage:** C (models). E1 and E2 complete; E6 (positions) run with E1 architectures, per-bucket CIs and sanity checks done (`findings.md` Steps 5–6b).
+- **Done:** schema, EDA, load / clean / split / features (incl. positions), evaluation (incl. per-bucket paired CIs), Models 0–3, E6 with E1 architectures, findings doc / page / EDA deck, 49 unit tests
+- **Waiting on:** E6 full grid (`mlp_position_grid`, `gru_position_grid`), launched 2026-12-03 evening, ~4–5 h
+- **Next step:** evaluate the grid runs (`findings.md` Step 7); then a hybrid model (GRU over positions + feed-forward over the current state, judged against its feed-forward twin and LightGBM + pos)
 
 ## Open questions
 
-5. **What next, given memory adds nothing on Inferno?** Options: E5 (GRU without round context), H2 per-bucket CIs (incl. the 140 s+ gap), MLP + history (same-family check for H3), LSTM, E4.
+5. ~~What next, given memory adds nothing on Inferno?~~ Decided 2026-12-03: E6, player positions. Still open for later: E5, LSTM, E4. (H2 per-bucket CIs done 2026-12-03.)
 
 Settled questions, with dates (details in `decisions.md`):
 
@@ -19,6 +19,38 @@ Settled questions, with dates (details in `decisions.md`):
 4. ~~LightGBM's best config sits at the grid edge.~~ Decided 2026-12-01: keep the agreed 18-config grid (see `decisions.md`).
 
 ## Log
+
+### 2026-12-03: sanity checks; E6 full grid launched
+
+- Overfitting check (train / val / test, 5-copy averages, every copy reproduced its saved val predictions exactly): neural models don't overfit (test below train); LightGBM + positions does (+0.039) but still holds up on test; validation is optimistic by 0.007–0.011 for every trained model (selection), 0 for the constant. `results/metrics/overfitting_check.csv`.
+- Accuracy check: 77.6–78.3% for every trained model, no significant paired difference; 64% in the first 10 s rising to ~97% after 140 s (`results/figures/accuracy_by_time_test.png`, `results/metrics/accuracy_by_time_test.csv`). `findings.md` Step 6b.
+- The 4 pm reminder was lost when the session restarted. Launched the E6 full grid in the evening instead: `configs/mlp_position_grid.yaml`, `configs/gru_position_grid.yaml` (same 18-config grid as E1, new run names so the E1-architecture runs stay).
+
+### 2026-12-03: findings page and EDA / features deck
+
+- Findings page (HTML, figures read from the results files): `docs/findings_page.html`, published privately at https://claude.ai/artifact/BdBJqziYwJ6Wx939r2UDMU
+- Deck, 15 slides (task, data, frame contents, EDA, data traps, feature groups, hand-made history, positions, what they bought, leakage guards): https://claude.ai/artifact/U9BmrJkLHuEmtao1Hpiyi3 . Uses EDA figures 04, 05, 07.
+
+### 2026-12-03: per-bucket paired CIs (H2)
+
+- Added `paired_by_group` and `paired_time_plot` to `src/evaluate.py`; `--compare` now also writes `paired_by_time_<split>.csv`, `paired_by_phase_<split>.csv` and a plot. Test added; 49 pass.
+- E6 GRU + pos − MLP + pos on test: below 0 at 100 s, 120 s, 140 s+ and post-plant; on validation nothing. E1 GRU − MLP: only 140 s+ on test.
+- Cross-check against LightGBM + pos: after 100 s the GRU is level with LightGBM, while the MLP is significantly worse (+0.007 at 100 s, +0.042 at 140 s+). The late "memory gap" is an MLP weakness on rare long rounds, not a memory gain. `findings.md` Step 6.
+
+### 2026-12-03: E6 neural models (MLP + positions, GRU + positions)
+
+- E1 architectures reused (user's choice), 5 seeds each, run side by side: MLP ~2 min, GRU ~17 min. Validation seed means: MLP 0.4105, GRU 0.4103. Some seeds of both stopped improving after 3–4 epochs.
+- Test, round-weighted log loss: MLP + pos **0.4188** [0.4038, 0.4323], GRU + pos **0.4170** [0.4017, 0.4306]. Gains from positions: MLP −0.0042 [−0.0083, −0.0001], GRU −0.0060 [−0.0100, −0.0023].
+- **GRU + pos − MLP + pos: −0.0018 [−0.0032, −0.0005]** on test, the first time memory shows a sign of helping. It grows through the round (−0.008 at 100 s, −0.010 at 120 s, −0.033 at 140 s+) and shows after the plant (0.172 vs 0.176), the shape H2 predicted.
+- **It does not replicate on validation:** −0.0002 [−0.0021, +0.0017]; there the GRU is slightly worse after the plant. Per-frame test CI includes 0; seeds overlap. Treated as a hypothesis, not a finding (`findings.md` Step 5).
+
+### 2026-12-03: findings doc; E6 position features; LightGBM + positions
+
+- Wrote `docs/findings.md`: E1 told step by step (expectation, result, consequence), committed before any position work so the order is visible in git.
+- Checked raw data: every player has `x, y, z`, velocity, view angles and `spotters` (enemies only); bomb, smokes and fires have positions; no place names or site polygons. Site centres from training plants; near radius 1,000 (see `decisions.md`).
+- Added 20 position features to `src/features.py` (+ `site_centres`), group `position` in `src/train.py`. 4 new tests (values, missing bomb, nobody alive, no sites) and positions added to the causality test; 48 pass. Rebuilt the parquet (~2 min): 0 non-finite values, all E1 columns bit-identical.
+- On training frames, single position features reach AUC 0.55–0.69 mid-round (T spread strongest, 0.81 after 90 s); at 20–40 s, T distance to B (0.61) is on par with T alive (0.60).
+- **LightGBM + positions** (same 18-config grid; best lr 0.03, 15 leaves, min child 5,000; val seed mean 0.4157 vs 0.4216 without): test round-weighted log loss **0.4262** [0.4121, 0.4396]. **− LightGBM snapshot: −0.0037 [−0.0073, −0.0001]**. Position features take 8% of gain (T spread most). Gain is from 40 s on (80–100 s: 0.272 vs 0.286; 140 s+: 0.071 vs 0.090); 0–20 s slightly worse (0.595 vs 0.590).
 
 ### 2026-12-03: Model 2 (LightGBM + history features); LightGBM segfault fixed
 

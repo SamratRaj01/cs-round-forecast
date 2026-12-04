@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CS Round Forecast Findings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a results sheet for course reviewers, newspaper-graphics restraint
+   IDEA a match post-mortem: the game's own CT blue and T gold as the two working colours
+   PICTURE dot-and-interval ladder of every model's test log loss, with and without positions
+   COLOUR white / charcoal ground, CT blue leads (GRU), T gold marks the MLP, grey for LightGBM
+   TYPE Barlow Condensed 600 for titles and figures + Inter for text
+   LAYOUT finding and four figures across the top, ladder full width beneath; one column on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#14181f,#e8eaee);--ink2:light-dark(#545b66,#a3aab5);--rule:light-dark(#dfe2e7,#2a2e35);--soft:light-dark(#f3f5f8,#1a1d22);--ct:light-dark(#2f63ad,#7fa8e6);--t:light-dark(#b97a10,#e3a947);--lg:light-dark(#7d838c,#8e949d)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,.num{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:600;letter-spacing:-.01em}
+h1{font-size:clamp(34px,5vw,50px);line-height:1.05;margin:0 0 14px;text-wrap:balance;max-width:34ch}
+h2{font-size:30px;line-height:1.1;margin:0 0 10px;text-wrap:balance}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:17px;color:var(--ink)}
+.meta{color:var(--ink2);font-size:14px}
+.top{border-bottom:1px solid var(--rule)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0;margin-top:22px;border-top:1px solid var(--rule)}
+.f{padding:14px 18px 4px 0}
+.f+.f{padding-left:18px;border-left:1px solid var(--rule)}
+.num{font-size:clamp(34px,4vw,44px);line-height:1;white-space:nowrap}
+.f .lab{font-size:14px;color:var(--ink2);margin-top:6px}
+.ci{font-size:13px;color:var(--ink2);white-space:nowrap}
+.ctc{color:var(--ct)}.tc{color:var(--t)}
+.fig{position:relative;min-height:380px;margin-top:14px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig2{min-height:330px}
+svg text{font:13px Inter,system-ui,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+svg .q{fill:var(--ink2)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--ink2);margin-top:8px}
+.key span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--c);vertical-align:-1px}
+.key .ho::before{background:transparent;border:2px solid var(--ink2)}
+.soft{background:var(--soft)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:600;font-size:14px;color:var(--ink2);border-bottom:1px solid var(--ink2);padding:8px 10px 8px 0}
+td{border-bottom:1px solid var(--rule);padding:10px 10px 10px 0;vertical-align:top}
+td:first-child{font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:18px;white-space:nowrap}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+.ctl button{font:500 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+.ctl button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ctl button:focus-visible{outline:3px solid var(--ct);outline-offset:2px}
+.ctl .gap{width:14px}
+.cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:32px;align-items:start}
+.phase div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:15px}
+.phase b{font-weight:600}
+.next{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:28px}
+.next h3{font:600 20px "Barlow Condensed",sans-serif;margin:0 0 6px}
+footer{color:var(--ink2);font-size:14px}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}.f+.f{border-left:0;padding-left:0}.f{border-top:1px solid var(--rule)}.figs{border-top:0}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--ink2);font:13px Inter,sans-serif}.stack td:first-child{padding-inline-start:0}.stack td:first-child::before{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>Remembering the round adds almost nothing. Knowing where players stand helps every model.</h1>
+<p class="lede">A GRU that reads the whole round so far predicts the winner no better than a feed-forward network that sees only the current frame. Hand-made history features add nothing either. Player positions are the first input that improves every model. The GRU's apparent late-round edge with positions disappears when it is compared with LightGBM, which has no memory.</p>
+<p class="meta">Professional CS:GO on Inferno (ESTA dataset). The test set is 57 matches, 1,505 rounds and 286,624 frames, and every model is scored on the same frames. Metric: round-weighted log loss (lower is better), mean over 5 seeds, with 95% paired bootstrap intervals over matches.</p>
+<div class="figs" id="figs"></div>
+</div></header>
+
+<section class="band"><div class="wrap">
+<h2>Every model on the same test frames</h2>
+<p>Hollow dots are the model without positions and filled dots with positions. Lines are 95% intervals. The constant baseline (<span id="const"></span>) is far off this scale.</p>
+<div class="key"><span style="--c:var(--lg)">LightGBM (snapshot)</span><span style="--c:var(--t)">MLP (snapshot, no memory)</span><span style="--c:var(--ct)">GRU (memory of the round)</span><span class="ho">without positions</span></div>
+<div class="fig" id="ladder"><svg id="s1" role="img" aria-label="Test log loss with 95% intervals for seven models"></svg></div>
+</div></section>
+
+<section class="band soft"><div class="wrap">
+<h2>How the answer developed, one step at a time</h2>
+<p>Each step was planned before it ran, and its result decided the next one.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Step</th><th>Expected</th><th>Result (test)</th><th>So we</th></tr></thead>
+<tbody id="steps"></tbody></table></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Where in the round the gap appears, and why it is not memory</h2>
+<p>These are paired differences inside each 20 s bucket. Below zero means the first model is better than the reference. Against the MLP, the GRU with positions looks better late in the round. Against LightGBM, which also has no memory, the GRU is level, and the MLP is the model that falls behind.</p>
+<div class="ctl" role="group" aria-label="Comparison">
+<button id="v1" data-v="vs_lgbm_pos" aria-pressed="true">vs LightGBM + positions</button>
+<button id="v2" data-v="e6_gru_mlp" aria-pressed="false">GRU − MLP, with positions</button>
+<button id="v3" data-v="e1_gru_mlp" aria-pressed="false">GRU − MLP, no positions</button>
+<span class="gap"></span>
+<button id="sp1" data-s="test" aria-pressed="true">Test</button>
+<button id="sp2" data-s="val" aria-pressed="false">Validation</button>
+</div>
+<div class="cols">
+<div><div class="fig fig2" id="bk"><svg id="s2" role="img" aria-label="Paired difference in log loss by time bucket"></svg></div><div class="key" id="k2"></div></div>
+<div><h3 style="font:600 20px 'Barlow Condensed',sans-serif;margin:18px 0 4px">By phase</h3><div class="phase" id="phase"></div>
+<p class="meta" style="margin-top:12px">Intervals are 95% for each bucket and are not adjusted for looking at 10 groups. Dashed intervals run past the chart edge: only 100 test rounds (40 in validation) last past 140 s. Hover a bar for its exact values.</p></div>
+</div>
+</div></section>
+
+<section class="band soft"><div class="wrap">
+<h2>Next</h2>
+<div class="next">
+<div><h3>Full tuning grid with positions</h3><p>The MLP and GRU reused their earlier architectures, and both stopped improving after only 3 to 4 epochs on some seeds. Retuning (18 configs each) could move the late-round gap. Planned for this afternoon.</p></div>
+<div><h3>Hybrid model</h3><p>A GRU over the position stream only, plus feed-forward layers over the current state. It is judged against its feed-forward twin and against LightGBM + positions, the best model without memory.</p></div>
+<div><h3>Still open</h3><p>A GRU without round context (E5), an LSTM check, and repeating the core comparison on a second map.</p></div>
+</div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+<p>Data: ESTA (Xenopoulos &amp; Silva, 2022), CC BY-SA 4.0. Split 205 / 27 / 57 matches by match ID. Frames are sampled at 2 Hz, each labeled with its round's result, and round-end frames are excluded. Site centres come from training-split plants only. Every figure on this page is read from the project's results files.</p>
+</div></footer>
+
+<script>
+{
+const D = {"models":[{"run":"lgbm_snapshot","label":"LightGBM","fam":"lgbm","pos":0,"ll":0.42992705425641486,"ci":[0.41597213937851113,0.4429152219126872],"auc":0.8756449577508563,"ece":0.021240592639637373,"brier":0.1434995863913587},{"run":"lgbm_history","label":"LightGBM + history","fam":"lgbm","pos":0,"ll":0.4290047973684089,"ci":[0.41556953762377147,0.4415753320694687],"auc":0.8769013407327719,"ece":0.02252195582559666,"brier":0.14299709231437902},{"run":"lgbm_position","label":"LightGBM + positions","fam":"lgbm","pos":1,"ll":0.4262418330786677,"ci":[0.4121389356369878,0.4395941440217228],"auc":0.8761413334877032,"ece":0.02033229787902315,"brier":0.14281241633237668},{"run":"mlp_snapshot","label":"MLP","fam":"mlp","pos":0,"ll":0.42296680239651274,"ci":[0.4071262904889237,0.43788505982581855],"auc":0.8776685484649456,"ece":0.010052702011021174,"brier":0.1415366599781575},{"run":"mlp_position","label":"MLP + positions","fam":"mlp","pos":1,"ll":0.4188121067089223,"ci":[0.4037821753450023,0.432314275484178],"auc":0.8806552409521224,"ece":0.011860218318757046,"brier":0.13998981178706638},{"run":"gru","label":"GRU","fam":"gru","pos":0,"ll":0.4230884445009597,"ci":[0.40779855929467135,0.4374306360509207],"auc":0.8772747557998049,"ece":0.014559225784471906,"brier":0.1416602542629887},{"run":"gru_position","label":"GRU + positions","fam":"gru","pos":1,"ll":0.41703901346421773,"ci":[0.4017254627428456,0.430618874020551],"auc":0.8815346290242856,"ece":0.010283738020290154,"brier":0.13939693693512267}],"constant":0.693663078528553,"diffs":{"gru_lgbm":[-0.006838609755455083,-0.011863080053300886,-0.0017270616817121065],"mlp_lgbm":[-0.006960251859902067,-0.012151450335545298,-0.0019151973684489558],"gru_mlp_e1":[0.00012164210444698398,-0.0015278442210119175,0.0018520830126461628],"gru_mlp_e1_val":[-0.0011337617068986616,-0.0036161247954136612,0.00126815057054748],"hist_lgbm":[-0.0009222568880059567,-0.0030943354627271853,0.0010865519551553088],"pos_lgbm":[-0.0036852211777471666,-0.007265207499664352,-0.00012367860987698879],"pos_mlp":[-0.004154695687590471,-0.008287005579376058,-9.390301419202368e-05],"pos_gru":[-0.006049431036741992,-0.009976827790535683,-0.002313663584824248],"gru_mlp_e6":[-0.0017730932447045378,-0.0031872260679422547,-0.00046327349291142575],"gru_mlp_e6_val":[-0.00016608328528089356,-0.0021183422286733923,0.0017268775936836217],"grupos_lgbmpos":[-0.009202819614449909,-0.01542998578256493,-0.0030316883535936863]},"buckets":{"vs_lgbm_pos_test":{"ref":"LightGBM + pos","series":[{"name":"GRU + pos","key":"gru_position","time":[[0,-0.0057943822000827705,-0.014139590062633758,0.0026148471079318514,1505],[20,-0.0078925456062231,-0.01594648781592168,-4.607341279568789e-05,1504],[40,-0.003548798917199447,-0.012118701135867911,0.004509683230544058,1453],[60,-0.007631141615977555,-0.015325877834437469,9.079936719529513e-05,1310],[80,-0.008646393788737383,-0.015416738925734613,-0.0019780069783571466,1089],[100,-0.0007994906654193168,-0.007535379908304057,0.00588528579017597,742],[120,-0.008204094278046761,-0.017225914687397058,0.00021871518989428275,326],[140,0.009153881928741545,-0.011786201461270074,0.03506966615701356,100]],"phase":[["live",-0.007842665991546649,-0.014826603762664385,-0.0008417739998555166,1505],["planted",-0.0008787541975095736,-0.006694471523327824,0.005007403088495889,858]]},{"name":"MLP + pos","key":"mlp_position","time":[[0,-0.00702380863433405,-0.015411501706256946,0.001493387761334687,1505],[20,-0.008163600564113804,-0.016318784552166603,-0.00033788355314050056,1504],[40,-0.0033979362471433516,-0.010947072554257472,0.0036044009547086284,1453],[60,-0.006193170564439854,-0.013384090150096353,0.0010816178236448038,1310],[80,-0.00550352318827535,-0.012684074437607351,0.0020590415557822407,1089],[100,0.006979261925091684,9.88268923867109e-05,0.014022555055957318,742],[120,0.0022248413726899535,-0.008498087893834693,0.012280213021215515,326],[140,0.04210636191422579,0.0029748192921412136,0.09743794980027246,100]],"phase":[["live",-0.007853015446747769,-0.01467410719813499,-0.0010178510108326839,1505],["planted",0.0037882358101605784,-0.0022855901251477746,0.009797614978006224,858]]}]},"vs_lgbm_pos_val":{"ref":"LightGBM + pos","series":[{"name":"GRU + pos","key":"gru_position","time":[[0,-0.0037250432594153615,-0.014442525887135568,0.006110357251781387,707],[20,-0.0020491546962788654,-0.01342532772234461,0.008350985269299699,704],[40,-0.002731287305944019,-0.012039839811988865,0.007021747493499318,677],[60,-0.001390627019548396,-0.01187318611948344,0.010593095720597988,616],[80,-0.003552098695920991,-0.015711173119815798,0.009092620437555748,525],[100,-0.0034792580354069125,-0.015417697687618744,0.007901862663791528,337],[120,-0.00805305777229652,-0.015607449370457454,-0.0007811260231126557,129],[140,0.06072086458783474,-0.011987546867004852,0.17009678315103224,40]],"phase":[["live",-0.0033791203499142775,-0.012132224696311132,0.004924676233006526,707],["planted",-0.0046371581773544945,-0.01840151825308075,0.009243896017701902,412]]},{"name":"MLP + pos","key":"mlp_position","time":[[0,-0.0036777621754999767,-0.0147024933174475,0.006394492355239121,707],[20,-0.002383610519445245,-0.013265822942208867,0.007819452000760547,704],[40,-0.0028483664243108553,-0.013401068790791474,0.0073945945573659425,677],[60,-0.002378572874757401,-0.013052787183766006,0.009487036590917172,616],[80,-0.0036754055464549573,-0.015492204461178688,0.008252393727648553,525],[100,-0.004546475128155314,-0.015812707405221185,0.00574013743271087,337],[120,-0.007721703377802314,-0.020843243631542743,0.005029572852733878,129],[140,0.06271556336873169,-0.017022246678641658,0.17635622444433824,40]],"phase":[["live",-0.003851651488645802,-0.012414066616629811,0.00465464964727295,707],["planted",-0.008018614859182371,-0.020730420855879048,0.004267980034763041,412]]}]},"e6_gru_mlp_test":{"ref":"MLP + pos","series":[{"name":"GRU + pos","key":"gru_position","time":[[0,0.0012294264342512795,-9.190873175786707e-05,0.0025168266050423216,1505],[20,0.000271054957890704,-0.0015838041150316895,0.0021330230467023945,1504],[40,-0.00015086267005609555,-0.002486442524954784,0.0021975985410444413,1453],[60,-0.0014379710515377009,-0.00401872988249023,0.001009797431658718,1310],[80,-0.0031428706004620333,-0.006781956397934123,0.00029343799404476877,1089],[100,-0.007778752590511001,-0.011529161661003257,-0.003979350182850143,742],[120,-0.010428935650736715,-0.016513835736210798,-0.004381839064054918,326],[140,-0.03295247998548424,-0.06462987368804976,-0.01103253437641433,100]],"phase":[["live",1.0349455201119628e-05,-0.0014462140615135051,0.0014113516230411564,1505],["planted",-0.004666990007670152,-0.00806555397893099,-0.0013216988659712186,858]]}]},"e6_gru_mlp_val":{"ref":"MLP + pos","series":[{"name":"GRU + pos","key":"gru_position","time":[[0,-4.728108391538477e-05,-0.002207811241481364,0.002046135063364306,707],[20,0.0003344558231663797,-0.002204924172467669,0.0029115599876233605,704],[40,0.00011707911836683627,-0.0026325918174868955,0.0030102774184290358,677],[60,0.0009879458552090048,-0.0024776615080340666,0.004600989944568118,616],[80,0.00012330685053396628,-0.004038190688770339,0.004874507609805844,525],[100,0.0010672170927484015,-0.0023499275779776127,0.004473277069209902,337],[120,-0.0003313543944942071,-0.009964195394477756,0.009076014480036008,129],[140,-0.0019946987808969474,-0.008016854651322885,0.005770942494651002,40]],"phase":[["live",0.0004725311387315245,-0.0015751970150676045,0.002506156800091214,707],["planted",0.003381456681827877,-0.00030894665465503596,0.007782670831919764,412]]}]},"e1_gru_mlp_test":{"ref":"MLP","series":[{"name":"GRU","key":"gru","time":[[0,-0.0011080250796657864,-0.0027416623076328417,0.0005773703132684712,1505],[20,-0.001771347631143727,-0.003957822844985676,0.000462556911500211,1504],[40,0.00035454411344310044,-0.0022582812962421857,0.002955600960193756,1453],[60,0.000475961365254185,-0.00199078773928303,0.003113018082969673,1310],[80,-0.0006570202249427393,-0.0042601792261769715,0.002691215495816336,1089],[100,-0.0014203219424312186,-0.006944282055890506,0.003914106479892837,742],[120,-0.00313295639726463,-0.012255796314141075,0.005484205405829215,326],[140,-0.03425324876215555,-0.08018143996243174,-0.003962942042664145,100]],"phase":[["live",-0.0011477479219729747,-0.002990820771567948,0.0007860009112372423,1505],["planted",0.00022525780678148144,-0.0031151423493638473,0.003444264447858316,858]]}]},"e1_gru_mlp_val":{"ref":"MLP","series":[{"name":"GRU","key":"gru","time":[[0,-0.0011618238660777713,-0.0039027343520230185,0.0014955102394272805,707],[20,-0.0010211313124468546,-0.004449203384635073,0.0026300037225955447,704],[40,-0.002089764544038919,-0.005290136775785895,0.0009232910777430333,677],[60,-0.002884206442198778,-0.006285907931182595,0.000582646516080848,616],[80,-0.0015654053877767748,-0.0067408950186397375,0.003800435595987848,525],[100,-0.0003234018603185118,-0.006428750898126509,0.0053792054345327585,337],[120,-0.0072853139639902365,-0.01919259796631537,0.002873749599045695,129],[140,-0.024841647031345754,-0.06351756677863288,0.004895902620284711,40]],"phase":[["live",-0.001806458957913204,-0.004433259841052027,0.0008324065181759986,707],["planted",-0.0015780834626156759,-0.007235531728057636,0.003525205272142266,412]]}]}}};
+const f4 = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(4);
+const ci = d => `[${f4(d[1])}, ${f4(d[2])}]`;
+const col = {lgbm: "var(--lg)", mlp: "var(--t)", gru: "var(--ct)"};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+document.getElementById("const").textContent = D.constant.toFixed(4);
+const dd = D.diffs;
+const figs = [
+  [dd.gru_mlp_e1, "GRU − MLP without positions: memory adds nothing", ""],
+  [dd.hist_lgbm, "hand-made history features − LightGBM", ""],
+  [dd.pos_gru, "positions, GRU with − without (LightGBM " + f4(dd.pos_lgbm[0]) + ", MLP " + f4(dd.pos_mlp[0]) + ")", "ctc"],
+  [dd.gru_mlp_e6, "GRU − MLP with positions on test; validation " + f4(dd.gru_mlp_e6_val[0]), ""]
+];
+document.getElementById("figs").innerHTML = figs.map(([d, l, c]) =>
+  `<div class="f"><div class="num ${c}">${f4(d[0])}</div><div class="ci">95% ${ci(d)}</div><div class="lab">${esc(l)}</div></div>`).join("");
+
+const steps = [
+  ["Step 0: EDA", "History matters where the frame is least informative", "Single features are weak early and near-decisive after 100 s; early signal is mostly economy", "Fixed 20 s buckets and phases as the breakdowns"],
+  ["Step 1: LightGBM", "A strong snapshot baseline", "Log loss " + D.models[0].ll.toFixed(4) + " vs constant " + D.constant.toFixed(4), "Set the bar memory must beat"],
+  ["Step 2: MLP", "About as good as LightGBM", "Better than LightGBM: " + f4(dd.mlp_lgbm[0]) + " " + ci(dd.mlp_lgbm), "Made GRU − MLP the clean test of memory"],
+  ["Step 3: GRU", "Beats the snapshots, most of all mid-round and after the plant (H1, H2)", "GRU − LightGBM " + f4(dd.gru_lgbm[0]) + " " + ci(dd.gru_lgbm) + ", but GRU − MLP " + f4(dd.gru_mlp_e1[0]) + " " + ci(dd.gru_mlp_e1), "H1 met as pre-registered, but the gain is the model family, not memory"],
+  ["Step 4: history", "Hand-made memory helps LightGBM (H3)", f4(dd.hist_lgbm[0]) + " " + ci(dd.hist_lgbm) + "; features carry 0.3% of gain", "Concluded neither learned nor hand-made memory helps"],
+  ["Step 5: positions", "Movement is what memory needs", "Every model improves; GRU − MLP " + f4(dd.gru_mlp_e6[0]) + " " + ci(dd.gru_mlp_e6) + " on test, not on validation", "Checked where in the round the gap sits"],
+  ["Step 6: per bucket", "A late-round memory gap (H2)", "Against the MLP: yes. Against LightGBM + positions: the GRU is level and the MLP is worse late", "Read the gap as an MLP weakness; next, retune"]
+];
+document.getElementById("steps").innerHTML = steps.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("");
+
+const s1 = document.getElementById("s1");
+const drawLadder = () => {
+  const W = s1.clientWidth, H = s1.clientHeight, narrow = W < 520;
+  const L = narrow ? 128 : 190, R = 70, T = 14, B = 52, lo = 0.400, hi = 0.445;
+  const x = v => L + (v - lo) / (hi - lo) * (W - L - R);
+  const rows = D.models, rh = (H - T - B) / rows.length;
+  let g = "";
+  for (let t = lo; t <= hi + 1e-9; t += narrow ? 0.015 : 0.005) {
+    g += `<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${H - B}" stroke="var(--rule)"/><text class="q" x="${x(t)}" y="${H - B + 20}" text-anchor="middle">${t.toFixed(3)}</text>`;
+  }
+  rows.forEach((m, i) => {
+    const y = T + rh * (i + 0.5), c = col[m.fam];
+    const lab = narrow ? m.label.replace("LightGBM", "LGBM").replace("positions", "pos").replace("history", "hist") : m.label;
+    g += `<text x="${L - 14}" y="${y + 4}" text-anchor="end" font-weight="${m.pos ? 600 : 400}">${esc(lab)}</text>`;
+    g += `<line x1="${x(m.ci[0])}" x2="${x(m.ci[1])}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="3" stroke-linecap="round" opacity=".55"/>`;
+    g += `<circle cx="${x(m.ll)}" cy="${y}" r="7" fill="${m.pos ? c : "var(--bg)"}" stroke="${c}" stroke-width="2.5"/>`;
+    g += `<text x="${x(m.ci[1]) + 10}" y="${y + 4}">${m.ll.toFixed(4)}</text>`;
+  });
+  g += `<text class="q" x="${L + (W - L - R) / 2}" y="${H - 6}" text-anchor="middle">round-weighted log loss, lower is better</text>`;
+  s1.innerHTML = g;
+};
+const ro1 = new ResizeObserver(drawLadder); ro1.observe(s1);
+
+let view = "vs_lgbm_pos", split = "test";
+const s2 = document.getElementById("s2");
+const sCol = {gru_position: "var(--ct)", gru: "var(--ct)", mlp_position: "var(--t)"};
+const drawBuckets = () => {
+  const V = D.buckets[view + "_" + split], W = s2.clientWidth, H = s2.clientHeight, narrow = W < 520;
+  const L = narrow ? 44 : 56, R = 10, T = 12, B = 46;
+  const all = V.series.flatMap(s => s.time.flatMap(r => [r[2], r[3]]));
+  let mx = Math.max(0.01, ...all.map(Math.abs)); mx = Math.min(mx, 0.03);
+  const y = v => T + (mx - Math.max(-mx, Math.min(mx, v))) / (2 * mx) * (H - T - B);
+  const nb = V.series[0].time.length, bw = (W - L - R) / nb;
+  let g = "";
+  const step = mx > 0.02 ? 0.01 : 0.005;
+  for (let t = -Math.floor(mx / step) * step; t <= mx + 1e-9; t += step) {
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="${Math.abs(t) < 1e-9 ? "var(--ink2)" : "var(--rule)"}"/><text class="q" x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${t.toFixed(step < 0.01 ? 3 : 2)}</text>`;
+  }
+  V.series[0].time.forEach((r, i) => {
+    if (!narrow || i % 2 === 0) g += `<text class="q" x="${L + bw * (i + .5)}" y="${H - B + 18}" text-anchor="middle">${r[0]}${i === nb - 1 ? "+" : ""}</text>`;
+  });
+  g += `<text class="q" x="${L + (W - L - R) / 2}" y="${H - 6}" text-anchor="middle">seconds into the round</text>`;
+  V.series.forEach((s, k) => {
+    const off = (k - (V.series.length - 1) / 2) * Math.min(14, bw / 4), c = sCol[s.key];
+    s.time.forEach((r, i) => {
+      const cx = L + bw * (i + .5) + off, sig = r[3] < 0 || r[2] > 0;
+      const cut = Math.abs(r[2]) > mx || Math.abs(r[3]) > mx;
+      g += `<line x1="${cx}" x2="${cx}" y1="${y(r[2])}" y2="${y(r[3])}" stroke="${c}" stroke-width="2.5" stroke-dasharray="${cut ? "4 3" : ""}"><title>${esc(s.name)}, ${r[0]} s: ${f4(r[1])} [${f4(r[2])}, ${f4(r[3])}], ${r[4]} rounds</title></line>`;
+      g += `<circle cx="${cx}" cy="${y(r[1])}" r="5.5" fill="${sig ? c : "var(--bg)"}" stroke="${c}" stroke-width="2.5"/>`;
+    });
+  });
+  s2.innerHTML = g;
+  document.getElementById("k2").innerHTML = V.series.map(s => `<span style="--c:${sCol[s.key]}">${esc(s.name)} − ${esc(V.ref)}</span>`).join("") + `<span class="ho">interval crosses zero</span>`;
+  document.getElementById("phase").innerHTML = V.series.flatMap(s => s.phase.map(p =>
+    `<div><span>${esc(p[0] === "planted" ? "post-plant" : p[0])}</span><span><b style="color:${sCol[s.key]}">${esc(s.name)}</b> ${f4(p[1])} <span class="ci">[${f4(p[2])}, ${f4(p[3])}]</span></span></div>`)).join("");
+};
+const ro2 = new ResizeObserver(drawBuckets); ro2.observe(s2);
+for (const b of document.querySelectorAll(".ctl button")) b.addEventListener("click", () => {
+  if (b.dataset.v) { view = b.dataset.v; for (const o of document.querySelectorAll("[data-v]")) o.setAttribute("aria-pressed", o === b); }
+  if (b.dataset.s) { split = b.dataset.s; for (const o of document.querySelectorAll("[data-s]")) o.setAttribute("aria-pressed", o === b); }
+  drawBuckets();
+});
+}
+</script>
+</body>
+</html>

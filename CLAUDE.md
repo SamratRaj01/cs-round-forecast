@@ -105,7 +105,7 @@ python -m src.split
 # tests
 pytest
 
-# build features (all demos, ~1 min) -> data/processed/frames_inferno.parquet
+# build features (all demos, ~2 min; site centres from training plants first) -> data/processed/frames_inferno.parquet, sites_inferno.json
 python -m src.features --map inferno
 
 # train (writes results/metrics/<run_name>/; refuses to overwrite without --force)
@@ -116,6 +116,8 @@ python -m src.train --config configs/gru.yaml --resume    # rnn: continue an int
 # long runs: prefix with `caffeinate -i` so the Mac does not sleep mid-run
 python -m src.train --config configs/mlp_snapshot.yaml    # MLP snapshot, same grid
 python -m src.train --config configs/lgbm_history.yaml   # Model 2, same grid as Model 1, ~2 min
+python -m src.train --config configs/lgbm_position.yaml  # E6: + position features, ~3 min
+python -m src.train --config configs/gru_position_grid.yaml  # E6 full grid (also mlp_position_grid), CPU, ~4-5 h
 # note: never load torch and lightgbm in one process (macOS libomp segfault, either order)
 
 # evaluate (test split by default; --split val)

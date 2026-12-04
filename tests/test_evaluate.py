@@ -4,8 +4,8 @@ import pandas as pd
 import pytest
 from sklearn.metrics import log_loss
 
-from src.evaluate import (bootstrap, both_weightings, check_frame_set, ece, frame_logloss, metrics,
-                          random_frame_per_round, round_weights, time_bucket)
+from src.evaluate import (bootstrap, both_weightings, breakdown, check_frame_set, ece, frame_logloss, metrics,
+                          paired_by_group, random_frame_per_round, round_weights, time_bucket)
 
 
 def toy():
@@ -84,3 +84,18 @@ def test_check_frame_set():
         check_frame_set(d.iloc[1:], "test", expected=exp)
     with pytest.raises(ValueError):
         check_frame_set(pd.concat([d, d.iloc[:1]]), "test", expected=exp)
+
+
+def test_paired_by_group_matches_breakdown_and_is_zero_for_identical_models():
+    df = toy().assign(r=lambda d: d.p, phase=["live"] * 3 + ["planted"] + ["live"] * 2 + ["planted"] * 2)
+    out = paired_by_group(df, ["q", "p", "r"], "phase", ref="q", B=200)
+    assert set(out.group) == {"live", "planted"} and set(out.model) == {"p", "r"}
+    for g in ("live", "planted"):
+        want = breakdown(df, "phase", "p").set_index("phase").loc[g, "rw_logloss"] \
+            - breakdown(df, "phase", "q").set_index("phase").loc[g, "rw_logloss"]
+        row = out[(out.group == g) & (out.model == "p")].iloc[0]
+        assert row.estimate == pytest.approx(want)
+        assert row.ci_lo <= row.estimate <= row.ci_hi
+    same = paired_by_group(df.assign(r=df.q), ["q", "r"], "phase", ref="q", B=200)
+    assert (same.estimate == 0).all() and (same.ci_lo == 0).all() and (same.ci_hi == 0).all()
+    assert not same.ci_below_zero.any() and not same.ci_above_zero.any()

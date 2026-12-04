@@ -1,0 +1,29 @@
+run_name: mlp_position
+model: rnn
+cell: mlp
+features:
+- frame
+- context
+- position
+seeds:
+- 0
+- 1
+- 2
+- 3
+- 4
+rnn:
+  proj: 64
+  batch_size: 64
+  lr: 0.001
+  clip: 1.0
+  max_epochs: 100
+  patience: 10
+  threads: 4
+  fixed:
+    hidden: 128
+    layers: 1
+    dropout: 0.4
+resolved_params:
+  hidden: 128
+  layers: 1
+  dropout: 0.4

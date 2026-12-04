@@ -141,3 +141,123 @@ Same grid and seeds as Model 1.
 - **Bomb:** the bomb's distance to each site.
 - **Site centres:** taken from training-split plant positions, so no test information is used.
 - **Models:** LightGBM, the MLP and the GRU, each trained with and without positions, on the same frames and with the same scoring.
+
+## Step 5: results with player positions (E6)
+
+**Setup:**
+- 20 position features were added to the current-frame input of every model.
+- LightGBM had its full 18-config grid.
+- The MLP and the GRU reused their E1 architectures (MLP 128 × 1 × 0.4, GRU 256 × 1 × 0.2), with 5 seeds each and no new grid, to save about 4 h of CPU. This treats both neural models alike.
+- The rebuilt feature table left every E1 feature bit-identical.
+
+**Test results (round-weighted log loss, mean over 5 seeds):**
+
+| Model | Without positions | With positions | Change [95% CI] |
+|---|---|---|---|
+| LightGBM | 0.4299 | 0.4262 | −0.0037 [−0.0073, −0.0001] |
+| MLP snapshot | 0.4230 | 0.4188 | −0.0042 [−0.0083, −0.0001] |
+| GRU | 0.4231 | **0.4170** | −0.0060 [−0.0100, −0.0023] |
+
+| Paired difference (test) | Without positions (E1) | With positions (E6) |
+|---|---|---|
+| GRU − MLP (memory only) | +0.0001 [−0.0015, +0.0019] | **−0.0018 [−0.0032, −0.0005]** |
+| GRU − LightGBM | −0.0068 [−0.0119, −0.0017] | −0.0092 [−0.0154, −0.0030] |
+
+**What the test set shows:**
+
+- **Positions help every model.** Each CI lies below 0, though two of them only just. Positions take 8% of LightGBM's gain; T spread is the most used. The history features took 0.3%.
+- **With positions, memory helps a little on test for the first time.** The GRU gains more from positions than the MLP does, and GRU − MLP lies below 0.
+- **The gap grows through the round, which is the shape H2 predicted:**
+
+  | Seconds into round | 0 | 20 | 40 | 60 | 80 | 100 | 120 | 140+ |
+  |---|---|---|---|---|---|---|---|---|
+  | GRU + pos − MLP + pos | +0.001 | +0.000 | −0.000 | −0.001 | −0.003 | −0.008 | −0.010 | −0.033 |
+  | Rounds in bucket | 1,505 | 1,504 | 1,453 | 1,310 | 1,089 | 742 | 326 | 100 |
+
+  By phase: equal in live play (0.486 vs 0.486), GRU better after the plant (0.172 vs 0.176). A plausible mechanism: late in a round, *where players have been heading* separates a retake from a save. A single frame of positions can't show direction over several seconds.
+
+**Why this is not yet a finding:**
+
+- **Validation does not repeat it.** GRU + pos − MLP + pos on validation is −0.0002 [−0.0021, +0.0017]. The late-round pattern is absent there, and after the plant the GRU is slightly *worse* (0.169 vs 0.166). Validation is small (27 matches, 707 rounds) and was used for early stopping, but a real effect should still show some sign there.
+- **The seeds overlap.** GRU seeds score 0.4181–0.4242, MLP seeds 0.4198–0.4241.
+- **Per-frame log loss** gives −0.0012 [−0.0027, +0.0002], so the gap is less certain when long rounds count more.
+- **The architectures were not retuned for the new inputs.** Some seeds of both models stopped improving after only 3–4 epochs, so a different setup could change the gap.
+- **This was one of several comparisons made in E6.** H1 was pre-registered on E1 only, so E6 counts as exploratory.
+
+**Reading so far:** positions are the first input where memory shows any sign of helping, and the sign sits where it should, late in the round and after the plant. The evidence is weak: it is small, it appears on test only, and it rests on untuned architectures. That makes it a hypothesis to confirm, not a result.
+
+**What would confirm or reject it:**
+
+1. Paired CIs per time bucket and phase on test (H2), so the late-round gap gets its own uncertainty.
+2. The full 18-config grid for MLP + positions and GRU + positions. `decisions.md` names this as the step to take when the gap is close.
+3. Optionally more seeds, to shrink the seed noise.
+
+## Step 6: paired CIs per time bucket and phase (H2)
+
+**Why we ran it:** Step 5's late-round GRU advantage had no uncertainty attached per bucket. H2 predicts the memory gap is largest mid-round and after the plant.
+
+**Method:** the same paired match bootstrap (2,000 resamples), run separately inside each 20 s bucket and each phase. Round weights are recomputed within the group. The CIs are 95% per group and not adjusted for looking at 10 groups, so a single group just below 0 is weak evidence. Outputs are `paired_by_time_*.csv` and `paired_by_phase_*.csv` in each comparison folder, with plots in `results/figures/<comparison>/paired_by_time_*.png`.
+
+**GRU − MLP (the memory test), groups whose CI excludes 0:**
+
+| Comparison | Test | Validation |
+|---|---|---|
+| E1, no positions | 140 s+ only: −0.034 [−0.080, −0.004] (100 rounds) | none |
+| E6, with positions | 100 s −0.008 [−0.012, −0.004]; 120 s −0.010 [−0.017, −0.004]; 140 s+ −0.033 [−0.065, −0.011]; post-plant −0.005 [−0.008, −0.001] | none; post-plant leans the other way, +0.003 [−0.000, +0.008] |
+
+On test, E6 looks like H2 confirmed. Validation shows no trace of it.
+
+**Cross-check: the memoryless LightGBM + positions as the reference (test):**
+
+| Bucket | GRU + pos − LightGBM + pos | MLP + pos − LightGBM + pos |
+|---|---|---|
+| 100 s | −0.001 [−0.008, +0.006] | **+0.007 [+0.000, +0.014]** (worse) |
+| 120 s | −0.008 [−0.017, +0.000] | +0.002 [−0.009, +0.012] |
+| 140 s+ | +0.009 [−0.012, +0.035] | **+0.042 [+0.003, +0.097]** (worse) |
+| post-plant | −0.001 [−0.007, +0.005] | +0.004 [−0.002, +0.010] |
+
+**Reading:**
+
+- **Late in the round, the GRU is level with LightGBM, which has no memory.** The MLP is the one that falls behind.
+- **The E6 "memory gap" is mostly a weakness of the MLP, not a strength of memory.** Late frames are rare in training (100 test rounds reach 140 s), and the feed-forward network handles them badly. LightGBM and the GRU do not.
+- **Mid-round, both neural models beat LightGBM equally,** for example at 20 s and 80 s and across all live play. That is the model-family gain again.
+- **The headline comparison (GRU − LightGBM, E1)** is below 0 at 60, 80, 120 and 140 s+ and in live play. The MLP matches it mid-round, but not late.
+
+**Conclusion after Step 6:**
+- No comparison shows memory beating the best memoryless model in any part of the round.
+- H2's predicted pattern (a larger gap late in the round and after the plant) appears only against the MLP, and only on test.
+- The cleaner control for the late round is LightGBM, and against it the gap disappears.
+- The full grid (Step 7, planned) can still change this if retuning moves the MLP or the GRU.
+- Any hybrid model must be judged against the best memoryless model, LightGBM, as well as against its feed-forward twin.
+
+## Step 6b: sanity checks (overfitting and accuracy)
+
+**Why we ran them:** to check that the log-loss story is not an artefact. Are the models overfitting? Does a plain accuracy view agree?
+
+**Overfitting** (5-copy averages, round-weighted log loss; `results/metrics/overfitting_check.csv`). The neural copies were reloaded from their saved weights, and the LightGBM copies were retrained, which is deterministic. Every copy reproduced its saved validation predictions exactly.
+
+| Model | Train | Validation | Test | Test − train |
+|---|---|---|---|---|
+| Constant | 0.6958 | 0.6934 | 0.6937 | −0.002 |
+| LightGBM | 0.4066 | 0.4216 | 0.4299 | +0.023 |
+| LightGBM + history | 0.4088 | 0.4217 | 0.4290 | +0.020 |
+| LightGBM + positions | 0.3873 | 0.4157 | 0.4262 | +0.039 |
+| MLP | 0.4324 | 0.4158 | 0.4230 | −0.009 |
+| GRU | 0.4304 | 0.4146 | 0.4231 | −0.007 |
+| MLP + positions | 0.4273 | 0.4105 | 0.4188 | −0.009 |
+| GRU + positions | 0.4280 | 0.4103 | 0.4170 | −0.011 |
+
+- **The neural models do not overfit.** Dropout and early stopping keep them from memorizing training rounds, so their training loss is no lower than their test loss. The limit is outcome noise, not capacity.
+- **LightGBM overfits somewhat, more with positions** (+0.039). The fine-grained position values let it memorize training rounds. It still scores no worse on test than without positions.
+- **Validation is optimistic by 0.007–0.011 for every trained model, and by 0 for the constant model.** Validation picks each config and stopping epoch, so part of its score is selection luck. Test is the honest number, and all comparisons use it.
+
+**Accuracy** (P(CT) ≥ 0.5 counts as a CT call; round-weighted):
+
+- **Overall:** every trained model scores 77.6–78.3%, against 50.6% for the constant model.
+- **Comparisons:** none of the paired differences is significant. GRU − MLP is −0.22 points [−0.53, +0.07]. GRU + positions − LightGBM + positions is +0.56 [−0.41, +1.48].
+- **Through the round** (`results/figures/accuracy_by_time_test.png`): about 64% in the first 10 s, 80% at 60 s, 92% at 100 s and about 97% after 140 s. All seven models stay within about 1–2 points of each other in every bucket.
+
+**Reading:**
+- Accuracy agrees with log loss: the models are nearly interchangeable, and time into the round dominates.
+- Accuracy is too coarse to see the small log-loss gaps, which is why log loss was fixed as the headline metric before training.
+- Late rounds are easy to call partly because they are close to decided, and only 100 test rounds last past 140 s.

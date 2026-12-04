@@ -1,0 +1,19 @@
+# E6: GRU over the frames so far + round context + position features.
+# No grid: reuses the E1 GRU's chosen architecture (decisions.md 2026-12-03), then 5 seeds.
+run_name: gru_position
+model: rnn
+cell: gru
+features: [frame, context, position]
+seeds: [0, 1, 2, 3, 4]
+rnn:
+  proj: 64              # Linear(d -> 64) + ReLU before the core
+  batch_size: 64        # rounds per batch, padded and masked
+  lr: 0.001
+  clip: 1.0
+  max_epochs: 100
+  patience: 10          # epochs without a val improvement
+  threads: 4
+  fixed:                # = results/metrics/gru resolved params
+    hidden: 256
+    layers: 1
+    dropout: 0.2

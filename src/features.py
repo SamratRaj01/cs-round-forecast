@@ -6,12 +6,16 @@ Builds one table with a row per frame of every kept round:
     target    y            the round's result (1 = CT won), broadcast to every frame
     masks     phase        live / planted / round_end
               scored       phase != round_end; the only frames used in loss and metrics
-    features  FRAME_FEATURES, CONTEXT_FEATURES, HISTORY_FEATURES (lists below)
+    features  FRAME_FEATURES, CONTEXT_FEATURES, HISTORY_FEATURES, POSITION_FEATURES (lists below)
 
 Models pick feature groups:
     Model 1 (snapshot)          FRAME_FEATURES + CONTEXT_FEATURES
     Model 2 (snapshot+history)  + HISTORY_FEATURES
     Model 3 (GRU / LSTM)        FRAME_FEATURES + CONTEXT_FEATURES, as a sequence
+    E6 (any model)              + POSITION_FEATURES (current frame only, like FRAME_FEATURES)
+
+Position features need the bomb-site centres, which are the median plant positions
+of the TRAINING split only (cached in data/processed/sites_<map>.json).
 
 Everything at frame t uses only the frame itself, round-start information and
 events with tick <= the frame's tick, so every feature is causal. No scaling
@@ -60,7 +64,15 @@ HISTORY_FEATURES = [
     "ct_deaths_10s", "t_deaths_10s",
     "ct_nades_thrown", "t_nades_thrown",
 ]
-ALL_FEATURES = FRAME_FEATURES + CONTEXT_FEATURES + HISTORY_FEATURES
+POSITION_STATS = ("dist_a_min", "dist_a_mean", "dist_b_min", "dist_b_mean",   # game units, 3D
+                  "near_a", "near_b",      # alive players within NEAR_SITE_RADIUS of the site centre
+                  "spread",                # mean distance to the team's centroid
+                  "speed",                 # mean horizontal speed
+                  "spotted")               # players currently seen by at least one enemy
+POSITION_FEATURES = [*[f"{side}_{stat}" for side in ("ct", "t") for stat in POSITION_STATS],
+                     "bomb_dist_a", "bomb_dist_b"]
+NEAR_SITE_RADIUS = 1000.0   # decisions.md 2026-12-03: ~2.3 CT near A, ~1.5 near B at 25-30 s on Inferno
+ALL_FEATURES = FRAME_FEATURES + CONTEXT_FEATURES + HISTORY_FEATURES + POSITION_FEATURES
 
 
 def _team_stats(team: dict) -> tuple:
@@ -81,6 +93,21 @@ def _team_stats(team: dict) -> tuple:
     return alive, hp, armor, helmets, eq_val, team["totalUtility"] or 0, kits, carrier, in_zone
 
 
+def _team_positions(team: dict, a: np.ndarray, b: np.ndarray) -> dict[str, float]:
+    """Position summaries over alive players; all zeros if nobody is alive (the alive count says so)."""
+    alive = [p for p in team["players"] or [] if p["isAlive"]]
+    if not alive:
+        return dict.fromkeys(POSITION_STATS, 0.0)
+    pos = np.array([[p["x"], p["y"], p["z"]] for p in alive], dtype=np.float64)
+    da, db = np.linalg.norm(pos - a, axis=1), np.linalg.norm(pos - b, axis=1)
+    speed = [np.hypot(p["velocityX"], p["velocityY"]) for p in alive]
+    return {"dist_a_min": da.min(), "dist_a_mean": da.mean(), "dist_b_min": db.min(), "dist_b_mean": db.mean(),
+            "near_a": (da < NEAR_SITE_RADIUS).sum(), "near_b": (db < NEAR_SITE_RADIUS).sum(),
+            "spread": np.linalg.norm(pos - pos.mean(axis=0), axis=1).mean(),
+            "speed": float(np.mean(speed)),
+            "spotted": sum(bool(p.get("spotters")) for p in alive)}   # spotters lists enemies only (schema.md)
+
+
 def _count_upto(event_ticks: np.ndarray, ticks: np.ndarray) -> np.ndarray:
     """Number of events with tick <= each frame tick (event_ticks sorted)."""
     return np.searchsorted(event_ticks, ticks, side="right")
@@ -92,8 +119,11 @@ def _lag_index(ticks: np.ndarray, lag_ticks: float) -> np.ndarray:
     return np.clip(idx, 0, None)
 
 
-def round_features(rnd: dict, tick_rate: float) -> dict[str, np.ndarray]:
-    """Feature columns, phase, scored mask and label for every frame of one round."""
+def round_features(rnd: dict, tick_rate: float, sites: dict | None = None) -> dict[str, np.ndarray]:
+    """Feature columns, phase, scored mask and label for every frame of one round.
+
+    `sites` = {"A": (x, y, z), "B": (x, y, z)}; without it the position group stays zero.
+    """
     frames = rnd["frames"]
     n = len(frames)
     ticks = np.array([f["tick"] for f in frames], dtype=np.int64)
@@ -132,6 +162,20 @@ def round_features(rnd: dict, tick_rate: float) -> dict[str, np.ndarray]:
             else:
                 out["bomb_carrier_alive"][j] = carrier
                 out["carrier_in_bombzone"][j] = in_zone
+
+    # --- positions (current frame only; a missing bomb position carries the last known one forward)
+    if sites is not None:
+        a, b = np.asarray(sites["A"], dtype=np.float64), np.asarray(sites["B"], dtype=np.float64)
+        bomb_a = bomb_b = 0.0
+        for j, f in enumerate(frames):
+            for side in ("ct", "t"):
+                for stat, v in _team_positions(f[side], a, b).items():
+                    out[f"{side}_{stat}"][j] = v
+            bomb = f.get("bomb")
+            if bomb and bomb.get("x") is not None:
+                xyz = np.array([bomb["x"], bomb["y"], bomb["z"]], dtype=np.float64)
+                bomb_a, bomb_b = np.linalg.norm(xyz - a), np.linalg.norm(xyz - b)
+            out["bomb_dist_a"][j], out["bomb_dist_b"][j] = bomb_a, bomb_b
 
     # --- round context (known at the first frame)
     num = rnd["roundNum"]
@@ -178,8 +222,38 @@ def round_features(rnd: dict, tick_rate: float) -> dict[str, np.ndarray]:
     return out
 
 
+def demo_plants(path: str | Path, map_name: str | None = None) -> list[tuple]:
+    """(matchId, site, x, y, z) of every bomb plant in one demo."""
+    demo = load_demo(path)
+    if map_name and demo.meta["mapName"] != map_name:
+        return []
+    return [(demo.meta["matchId"], e["bombSite"], e["playerX"], e["playerY"], e["playerZ"])
+            for rnd in demo.rounds for e in rnd.get("bombEvents") or [] if e["bombAction"] == "plant"]
+
+
+def _demo_plants_job(args: tuple) -> list[tuple]:
+    return demo_plants(*args)
+
+
+def site_centres(map_name: str, workers: int, train_ids: set[str]) -> dict:
+    """Median plant position per site over TRAINING matches only, plus how spread the plants are."""
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        rows = [r for part in pool.map(_demo_plants_job, [(p, map_name) for p in demo_paths()]) for r in part]
+    plants = pd.DataFrame(rows, columns=["matchId", "site", "x", "y", "z"])
+    plants = plants[plants.matchId.isin(train_ids)]
+    out = {"map": map_name, "source": "median plant position, training split only",
+           "n_train_matches": int(plants.matchId.nunique()), "near_site_radius": NEAR_SITE_RADIUS}
+    for site in ("A", "B"):
+        g = plants[plants.site == site][["x", "y", "z"]]
+        c = g.median()
+        out[site] = [float(c.x), float(c.y), float(c.z)]
+        out[f"{site}_n_plants"] = len(g)
+        out[f"{site}_plant_dist_p99"] = float(np.percentile(np.linalg.norm(g - c, axis=1), 99))
+    return out
+
+
 def demo_frames(path: str | Path, split_of: dict[str, str] | None = None,
-                map_name: str | None = None) -> pd.DataFrame:
+                map_name: str | None = None, sites: dict | None = None) -> pd.DataFrame:
     demo = load_demo(path)
     meta = demo.meta
     if map_name and meta["mapName"] != map_name:
@@ -187,7 +261,7 @@ def demo_frames(path: str | Path, split_of: dict[str, str] | None = None,
     kept, _ = clean_demo(demo)
     parts = []
     for rnd in kept:
-        cols = round_features(rnd, meta["tickRate"])
+        cols = round_features(rnd, meta["tickRate"], sites)
         df = pd.DataFrame(cols)
         df.insert(0, "roundNum", rnd["roundNum"])
         df.insert(0, "round_key", f"{meta['demoId']}_{rnd['roundNum']:02d}")
@@ -203,11 +277,11 @@ def _demo_frames_job(args: tuple) -> pd.DataFrame:
     return demo_frames(*args)
 
 
-def build(map_name: str, workers: int) -> pd.DataFrame:
+def build(map_name: str, workers: int, sites: dict) -> pd.DataFrame:
     split = pd.read_csv(SPLIT_CSV)
     split_of = dict(zip(split.matchId, split.split))
     paths = demo_paths()
-    jobs = [(p, split_of, map_name) for p in paths]
+    jobs = [(p, split_of, map_name, sites) for p in paths]
     with ProcessPoolExecutor(max_workers=workers) as pool:
         parts = list(pool.map(_demo_frames_job, jobs))
     frames = pd.concat([p for p in parts if len(p)], ignore_index=True)
@@ -230,7 +304,7 @@ def report(frames: pd.DataFrame) -> None:
     print(f"\nfeature ranges on TRAIN scored frames ({len(train):,}):")
     desc = train[ALL_FEATURES].describe(percentiles=[0.5]).T[["min", "50%", "max", "mean"]]
     desc["group"] = (["frame"] * len(FRAME_FEATURES) + ["context"] * len(CONTEXT_FEATURES)
-                     + ["history"] * len(HISTORY_FEATURES))
+                     + ["history"] * len(HISTORY_FEATURES) + ["position"] * len(POSITION_FEATURES))
     print(desc.round(2).to_string())
 
 
@@ -241,14 +315,22 @@ def main() -> None:
     args = parser.parse_args()
     map_name = args.map if args.map.startswith("de_") else f"de_{args.map}"
 
-    frames = build(map_name, args.workers)
-    out = PROCESSED_DIR / f"frames_{args.map.removeprefix('de_')}.parquet"
+    short = args.map.removeprefix("de_")
+    split = pd.read_csv(SPLIT_CSV)
+    sites = site_centres(map_name, args.workers, set(split[split.split == "train"].matchId))
+    (PROCESSED_DIR / f"sites_{short}.json").write_text(json.dumps(sites, indent=2))
+    print(f"site centres (training plants): A {np.round(sites['A'])} ({sites['A_n_plants']} plants), "
+          f"B {np.round(sites['B'])} ({sites['B_n_plants']} plants)")
+
+    frames = build(map_name, args.workers, sites)
+    out = PROCESSED_DIR / f"frames_{short}.parquet"
     frames.to_parquet(out, index=False)
     (PROCESSED_DIR / f"features_{args.map.removeprefix('de_')}.json").write_text(json.dumps({
         "map": map_name, "rows": len(frames), "scored": int(frames.scored.sum()),
         "rounds": int(frames.round_key.nunique()), "matches": int(frames.matchId.nunique()),
         "frame_features": FRAME_FEATURES, "context_features": CONTEXT_FEATURES,
-        "history_features": HISTORY_FEATURES,
+        "history_features": HISTORY_FEATURES, "position_features": POSITION_FEATURES,
+        "sites": sites,
     }, indent=2))
     pd.set_option("display.width", 200)
     report(frames)

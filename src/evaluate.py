@@ -178,6 +178,26 @@ def bootstrap(df: pd.DataFrame, cols: list[str], metric: str = "logloss", weight
     return out
 
 
+def paired_by_group(df: pd.DataFrame, cols: list[str], by: str | np.ndarray, ref: str, name: str = "group",
+                    metric: str = "logloss", weighting: str = "round", B: int = BOOTSTRAP_B,
+                    seed: int = BOOTSTRAP_SEED) -> pd.DataFrame:
+    """Paired match-bootstrap difference (model - ref) inside each group (time bucket, phase, ...).
+
+    Round weights are recomputed within each group, as in `breakdown`; each group resamples
+    its own matches. 95% CIs are per group, not adjusted for looking at several groups.
+    """
+    keys = df[by] if isinstance(by, str) else pd.Series(by, index=df.index)
+    rows = []
+    for g, sub in df.groupby(keys, observed=True, sort=True):
+        bs = bootstrap(sub, cols, metric, weighting, B=B, seed=seed, ref=ref)
+        for model, d in bs["diffs"].items():
+            rows.append({name: g, "model": model, "ref": ref, "estimate": d["estimate"],
+                         "ci_lo": d["ci95"][0], "ci_hi": d["ci95"][1],
+                         "ci_below_zero": d["ci95"][1] < 0, "ci_above_zero": d["ci95"][0] > 0,
+                         "n_rounds": int(sub.round_key.nunique()), "n_matches": bs["n_matches"]})
+    return pd.DataFrame(rows)
+
+
 # ---------------------------------------------------------------- frame-set check
 
 def expected_frames(split: str, path: Path = FRAMES_PARQUET) -> pd.DataFrame:
@@ -268,6 +288,32 @@ def time_plot(table: pd.DataFrame, path: Path, title: str) -> None:
     plt.close(fig)
 
 
+def paired_time_plot(table: pd.DataFrame, path: Path, title: str) -> None:
+    """Paired difference (model - ref) per 20 s bucket with 95% CI bars; below 0 = model better."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(6.8, 3.6), facecolor=SURFACE)
+    _style(ax)
+    ax.axhline(0, color=AXIS, linewidth=1)
+    models = list(dict.fromkeys(table.model))
+    for i, model in enumerate(models):
+        sub = table[table.model == model]
+        x = sub.time_bucket + TIME_BUCKET_S / 2 + (i - (len(models) - 1) / 2) * 2.5
+        ax.errorbar(x, sub.estimate, yerr=[sub.estimate - sub.ci_lo, sub.ci_hi - sub.estimate], fmt="o",
+                    markersize=5, capsize=3, linewidth=1.5, color=MODEL_COLORS[i % len(MODEL_COLORS)],
+                    label=f"{model} − {sub.ref.iloc[0]}")
+    ax.set_xlabel(f"seconds since freeze end ({TIME_BUCKET_S} s buckets; last = {LAST_BUCKET_S}+)", color=INK2)
+    ax.set_ylabel("Δ log loss (round-weighted)", color=INK2)
+    ax.set_title(title, loc="left", color=INK, fontsize=11, fontweight="bold")
+    ax.legend(frameon=False)
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
 # ---------------------------------------------------------------- run-level evaluation
 
 def load_predictions(run: str, split: str) -> pd.DataFrame:
@@ -343,6 +389,14 @@ def compare_runs(runs: list[str], split: str = "test", ref: str | None = None, n
     by_time.to_csv(out_dir / f"by_time_{split}.csv", index=False)
     by_phase.to_csv(out_dir / f"by_phase_{split}.csv", index=False)
     time_plot(by_time, FIGURES_DIR / name / f"logloss_by_time_{split}.png", f"Log loss through the round ({split})")
+
+    # paired differences vs ref inside each time bucket and phase (H2), match bootstrap
+    paired_time = paired_by_group(base, runs, tb, ref, name="time_bucket")
+    paired_phase = paired_by_group(base, runs, "phase", ref, name="phase")
+    paired_time.to_csv(out_dir / f"paired_by_time_{split}.csv", index=False)
+    paired_phase.to_csv(out_dir / f"paired_by_phase_{split}.csv", index=False)
+    paired_time_plot(paired_time, FIGURES_DIR / name / f"paired_by_time_{split}.png",
+                     f"Paired difference vs {ref} by time ({split})")
     reliability_plot(base, {r: r for r in runs}, FIGURES_DIR / name / f"reliability_{split}.png",
                      f"Reliability ({split})")
     return out

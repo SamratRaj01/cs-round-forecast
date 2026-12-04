@@ -1,0 +1,19 @@
+# E6: MLP snapshot + position features (current frame only).
+# No grid: reuses the E1 MLP snapshot's chosen architecture (decisions.md 2026-12-03), then 5 seeds.
+run_name: mlp_position
+model: rnn
+cell: mlp
+features: [frame, context, position]
+seeds: [0, 1, 2, 3, 4]
+rnn:
+  proj: 64              # Linear(d -> 64) + ReLU before the core
+  batch_size: 64        # rounds per batch, padded and masked
+  lr: 0.001
+  clip: 1.0
+  max_epochs: 100
+  patience: 10          # epochs without a val improvement
+  threads: 4
+  fixed:                # = results/metrics/mlp_snapshot resolved params
+    hidden: 128
+    layers: 1
+    dropout: 0.4

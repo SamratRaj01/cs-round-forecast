@@ -31,10 +31,11 @@ import pandas as pd
 import yaml
 
 from src.evaluate import FRAMES_PARQUET, KEY_COLS, METRICS_DIR, both_weightings
-from src.features import CONTEXT_FEATURES, FRAME_FEATURES, HISTORY_FEATURES
+from src.features import CONTEXT_FEATURES, FRAME_FEATURES, HISTORY_FEATURES, POSITION_FEATURES
 from src.utils import environment, set_seeds
 
-FEATURE_GROUPS = {"frame": FRAME_FEATURES, "context": CONTEXT_FEATURES, "history": HISTORY_FEATURES}
+FEATURE_GROUPS = {"frame": FRAME_FEATURES, "context": CONTEXT_FEATURES, "history": HISTORY_FEATURES,
+                  "position": POSITION_FEATURES}
 
 
 def feature_list(groups: list[str]) -> list[str]:
