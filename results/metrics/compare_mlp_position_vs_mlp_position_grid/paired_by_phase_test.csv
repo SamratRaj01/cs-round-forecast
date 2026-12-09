@@ -1,0 +1,3 @@
+phase,model,ref,estimate,ci_lo,ci_hi,ci_below_zero,ci_above_zero,n_rounds,n_matches
+live,mlp_position_grid,mlp_position,0.0002574056749846121,-0.00047210196279831443,0.0009537809394009888,False,False,1505,57
+planted,mlp_position_grid,mlp_position,-0.0016719135459412615,-0.003471609987920318,-3.8839107608886075e-05,True,False,858,57

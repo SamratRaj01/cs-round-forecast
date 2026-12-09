@@ -261,3 +261,67 @@ On test, E6 looks like H2 confirmed. Validation shows no trace of it.
 - Accuracy agrees with log loss: the models are nearly interchangeable, and time into the round dominates.
 - Accuracy is too coarse to see the small log-loss gaps, which is why log loss was fixed as the headline metric before training.
 - Late rounds are easy to call partly because they are close to decided, and only 100 test rounds last past 140 s.
+
+## Step 7: the full grid for the neural models with positions (E6)
+
+**Why we ran it:** Step 5 reused the E1 architectures to save CPU time, and `decisions.md` names a full retune as the step to take when GRU − MLP comes out close. Retuning could have moved either model. This step checks whether reusing the E1 architectures distorted anything.
+
+**Setup:** the same 18-config grid as E1: hidden {64, 128, 256} × layers {1, 2} × dropout {0, 0.2, 0.4}. Each config was tuned on seed 0, then the best was retrained with 5 seeds. The optimizer, early stopping and features `[frame, context, position]` are unchanged. The runs are `mlp_position_grid` (9 min) and `gru_position_grid` (70 min), both run on 2026-12-03. Both exited cleanly with 18 tuned configs.
+
+**What the grid chose:**
+
+| Model | E1 architecture (Step 5) | Grid winner | Grid spread on validation (seed 0) |
+|---|---|---|---|
+| MLP + positions | 128 × 1 × 0.4 | 64 × 1 × 0.4 | 0.4130 – 0.4162 |
+| GRU + positions | 256 × 1 × 0.2 | 128 × 1 × 0.4 | 0.4128 – 0.4157 |
+
+- **The grid surface is flat.** All 18 configs fall within 0.003 of each other, which is less than the ±0.005 that validation loss moves between epochs, so the grid cannot really rank them.
+- **Both winners are smaller and use more dropout.** With positions, 14 of 18 GRU configs and 15 of 18 MLP configs stopped improving after 4–9 epochs. In E1 most stopped after 13–22.
+- **Repeated stopping epochs are expected.** Different configs often stop at exactly the same epoch (4, 9, 22) because every config is tuned on the same seed-0 batch order, so the validation minima line up. E1 shows the same pattern, and the five final seeds, which use different batch orders, stop at different epochs.
+
+**Retuned vs E1 architecture (test, round-weighted log loss, paired):**
+
+| Model | E1 architecture | Grid winner | Grid − E1 architecture |
+|---|---|---|---|
+| MLP + positions | 0.4188 | 0.4186 | −0.0002 [−0.0009, +0.0004] |
+| GRU + positions | 0.4170 | 0.4167 | −0.0003 [−0.0017, +0.0011] |
+
+Validation gives the same picture: +0.0001 for the MLP and −0.0004 for the GRU, and both CIs include 0. **Reusing the E1 architectures cost nothing.**
+
+**The comparisons again, with the grid runs:**
+
+| Paired difference | Test | Validation |
+|---|---|---|
+| GRU + pos − MLP + pos (memory only) | **−0.0019 [−0.0034, −0.0003]** | −0.0006 [−0.0032, +0.0021] |
+| GRU + pos − LightGBM + pos | **−0.0095 [−0.0160, −0.0031]** | −0.0057 [−0.0138, +0.0022] |
+| MLP + pos − LightGBM + pos | **−0.0077 [−0.0138, −0.0016]** | −0.0051 [−0.0130, +0.0026] |
+| GRU + pos − LightGBM snapshot (E1) | **−0.0132 [−0.0198, −0.0067]** | **−0.0117 [−0.0194, −0.0029]** |
+
+These are almost exactly the Step 5 numbers (GRU − MLP was −0.0018 on test and −0.0002 on validation).
+
+**Per bucket (test), groups whose CI excludes 0:**
+
+- **GRU + pos − MLP + pos:**
+  - The GRU is better at 100 s (−0.009 [−0.015, −0.003]), 120 s (−0.011 [−0.020, −0.004]) and 140 s+ (−0.043 [−0.084, −0.015]).
+  - It is slightly worse in the first 20 s (+0.002 [+0.000, +0.004]).
+  - Post-plant is no longer significant: −0.004 [−0.008, +0.000].
+  - On validation, no group excludes 0.
+- **Against LightGBM + pos:**
+  - The MLP is again significantly worse late: +0.007 at 100 s and +0.038 [+0.001, +0.093] at 140 s+.
+  - The GRU is level at 140 s+ (−0.005 [−0.023, +0.015]).
+  - The GRU is better at 80 s (−0.009 [−0.016, −0.002]) and 120 s (−0.012 [−0.022, −0.003]).
+  - Both neural models beat it across live play (about −0.008).
+- **Validation, against LightGBM + pos:** the GRU is better at 120 s (−0.010 [−0.017, −0.003]). No other group excludes 0, and at 140 s+ (40 rounds) both neural models trail by about +0.06 with wide CIs.
+
+**Reading:**
+
+- **Retuning changed nothing.** Every Step 5 and Step 6 conclusion stands, with numbers that moved by less than 0.0005.
+- **The late-round GRU − MLP gap is still mostly an MLP weakness.** It appears on test only, the post-plant part of it has faded, and against LightGBM the GRU is only level at 140 s+.
+- **One new detail:** at 120 s the GRU beats LightGBM + pos on both test and validation. It is the only group where memory beats the best memoryless model on both splits. It is a single group out of ten checked per split, with no correction for multiple comparisons, so it is a lead, not a finding.
+- **The model-family gain is solid.** With positions, both neural models beat LightGBM + pos on test. The GRU with positions beats the E1 headline LightGBM on both splits.
+
+**Conclusion after Step 7:**
+
+- On Inferno, learned memory adds at most about 0.002 log loss over a feed-forward network given the same inputs, and only on test.
+- Positions, and a neural model instead of trees, are what improve the predictions.
+- **The bar for the hybrid model:** the GRU + pos grid run is the model to beat (0.4167 test, 0.4099 validation). A hybrid has to beat it and its own feed-forward twin, and should be checked against LightGBM + pos late in the round, where the MLP was weak.

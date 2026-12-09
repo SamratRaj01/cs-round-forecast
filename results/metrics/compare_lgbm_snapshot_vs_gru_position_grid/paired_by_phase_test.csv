@@ -1,0 +1,3 @@
+phase,model,ref,estimate,ci_lo,ci_hi,ci_below_zero,ci_above_zero,n_rounds,n_matches
+live,gru_position_grid,lgbm_snapshot,-0.010641415672646648,-0.018102132756998346,-0.0033403398752335192,True,False,1505,57
+planted,gru_position_grid,lgbm_snapshot,-0.009331545423092807,-0.017676745967966836,-0.0012048242982196295,True,False,858,57

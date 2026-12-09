@@ -2,10 +2,10 @@
 
 ## Current status
 
-- **Stage:** C (models). E1 and E2 complete; E6 (positions) run with E1 architectures, per-bucket CIs and sanity checks done (`findings.md` Steps 5–6b).
-- **Done:** schema, EDA, load / clean / split / features (incl. positions), evaluation (incl. per-bucket paired CIs), Models 0–3, E6 with E1 architectures, findings doc / page / EDA deck, 49 unit tests
-- **Waiting on:** E6 full grid (`mlp_position_grid`, `gru_position_grid`), launched 2026-12-03 evening, ~4–5 h
-- **Next step:** evaluate the grid runs (`findings.md` Step 7); then a hybrid model (GRU over positions + feed-forward over the current state, judged against its feed-forward twin and LightGBM + pos)
+- **Stage:** C (models). E1 and E2 complete; E6 (positions) complete, with E1 architectures and with the full grid; per-bucket CIs and sanity checks done (`findings.md` Steps 5–7).
+- **Done:** schema, EDA, load / clean / split / features (incl. positions), evaluation (incl. per-bucket paired CIs), Models 0–3, E6 (E1 architectures and full grid), findings doc / page / EDA deck, 49 unit tests
+- **Waiting on:** nothing
+- **Next step:** a hybrid model (GRU over positions + feed-forward over the current state, judged against its feed-forward twin and LightGBM + pos)
 
 ## Open questions
 
@@ -19,6 +19,13 @@ Settled questions, with dates (details in `decisions.md`):
 4. ~~LightGBM's best config sits at the grid edge.~~ Decided 2026-12-01: keep the agreed 18-config grid (see `decisions.md`).
 
 ## Log
+
+### 2026-12-03: E6 full grid evaluated (Step 7)
+
+- `mlp_position_grid` (9 min) and `gru_position_grid` (70 min) both finished cleanly, 18 configs each. Grid winners: MLP 64 × 1 × 0.4, GRU 128 × 1 × 0.4 (E1 architectures were 128 × 1 × 0.4 and 256 × 1 × 0.2). All 18 configs lie within 0.003 on validation.
+- Retuned vs E1 architecture on test: MLP −0.0002, GRU −0.0003, both CIs include 0. Reusing the E1 architectures cost nothing.
+- GRU + pos − MLP + pos: test −0.0019 [−0.0034, −0.0003], val −0.0006 [−0.0032, +0.0021], the same as Step 5. Per bucket, the same picture as Step 6: the late gap is an MLP weakness. New: at 120 s the GRU beats LightGBM + pos on both test and val (a single unadjusted group, so a lead only).
+- Comparisons written to `results/metrics/compare_*grid*`. `findings.md` Step 7.
 
 ### 2026-12-03: sanity checks; E6 full grid launched
 

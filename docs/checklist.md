@@ -72,7 +72,7 @@ Tick items as they are finished. What happened in each step is in [`progress.md`
 - [ ] E3: GRU vs. LSTM
 - [ ] E4: round context as features vs. as `h_0`
 - [ ] E5: GRU without round context
-- [ ] E6: player-position features (all three models run with E1 architectures; per-bucket CIs done: late GRU-vs-MLP gap is an MLP weakness; full grid running)
+- [x] E6: player-position features (E1 architectures and full grid; retuning changed nothing; late GRU-vs-MLP gap is an MLP weakness; `findings.md` Steps 5–7)
 - [ ] E7: repeat E1 on Mirage (optional)
 - [ ] E8: all maps with a map embedding (stretch)
 
