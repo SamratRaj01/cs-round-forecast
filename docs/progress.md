@@ -2,10 +2,10 @@
 
 ## Current status
 
-- **Stage:** C (models). E1 and E2 complete; E6 (positions) complete, with E1 architectures and with the full grid; per-bucket CIs and sanity checks done (`findings.md` Steps 5–7).
-- **Done:** schema, EDA, load / clean / split / features (incl. positions), evaluation (incl. per-bucket paired CIs), Models 0–3, E6 (E1 architectures and full grid), findings doc / page / EDA deck, 49 unit tests
-- **Waiting on:** nothing
-- **Next step:** a hybrid model (GRU over positions + feed-forward over the current state, judged against its feed-forward twin and LightGBM + pos)
+- **Stage:** C (models). E1, E2, E6 complete; hybrid model (Model 4) with a grid-edge check, and E3 (LSTM, with and without positions) trained and evaluated (`findings.md` Steps 8–9). Not yet committed (user's choice).
+- **Done:** schema, EDA, load / clean / split / features (incl. positions), evaluation (incl. per-bucket paired CIs), Models 0–4 incl. LSTM (3b), E3, E6 (E1 architectures and full grid), Colab GPU workflow (`scripts/colab_train.sh`), findings doc / page / EDA deck, 59 unit tests
+- **Waiting on:** commit of the hybrid code and results
+- **Next step:** to decide: E5 (GRU without round context), E4, or the write-up (`p_t` plots, report)
 
 ## Open questions
 
@@ -19,6 +19,19 @@ Settled questions, with dates (details in `decisions.md`):
 4. ~~LightGBM's best config sits at the grid edge.~~ Decided 2026-12-01: keep the agreed 18-config grid (see `decisions.md`).
 
 ## Log
+
+### 2026-12-09/10: grid-edge check and E3 (LSTM) on a Colab T4
+
+- New T4 VM (other region): 8 MB uploads timed out, so `push` now uses 2 MB parts (~12 min for 115 MB). `start` now takes chains (`a.yaml+b.yaml`); ran hybrid_small → lstm and hybrid_twin_small → lstm_position_grid side by side, 44 min in all, ~1.3 compute units (balance 262.42). Session stopped. Status check no longer matches its own command line.
+- Grid-edge check (hidden 16 / 32): both picked 32 × 2 × 0.2; validation level with the main runs (0.4100 / 0.4103); on test the small hybrid is 0.0018 worse than the main one. The grid is flat; main runs stand. `findings.md` Step 8b.
+- E3: LSTM 0.4231 test (= GRU 0.4231 = MLP 0.4230); LSTM + pos 0.4184 (≈ MLP + pos 0.4186; GRU + pos 0.4167, GRU − LSTM −0.0017 [−0.0033, −0.0001] on test, −0.0006 on val). The GRU + pos test edge does not carry over to the LSTM. `findings.md` Step 9.
+
+### 2026-12-09: hybrid model (Model 4) on a Colab T4
+
+- `HybridModel` (`src/models/recurrent.py`): GRU over the 20 position features + feed-forward over the whole current frame; twin = same with the GRU swapped for feed-forward. `build_model` and an `rnn.device` option in `src/train.py`; `configs/hybrid.yaml`, `configs/hybrid_twin.yaml`; 10 new tests, 59 pass. Smoke run end to end, then deleted. The refactor reproduced the E6 GRU 128 × 1 × 0.4 seed 0 exactly on CPU (0.41277 @ epoch 22/32).
+- Colab: `scripts/colab_train.sh` (new / push / start / status / pull / stop, `colab exec` only, no ssh key). Uploads go in 8 MB parts (a single 115 MB upload times out; `colab upload` exits 0 on failure). T4 ~1.3 s per epoch vs ~5.3 s on the Mac (GRU 128 × 1); VM CPU 43 s. GPU and CPU agree to 1e-4 but are not bit-identical.
+- Both grids + 5 seeds ran side by side on the T4: hybrid 17 min, twin 12 min, ~0.9 compute units. Session stopped. Runs record `9061f4c+dirty` (code not committed yet).
+- Test: hybrid 0.4168, twin 0.4184, GRU + pos 0.4167. Hybrid − twin −0.0015 [−0.0031, +0.0000] (val +0.0001); hybrid − GRU + pos +0.0001. At 140 s+ the hybrid is worse than GRU + pos (−0.036 for GRU + pos − hybrid). No gain from the hybrid. `findings.md` Step 8.
 
 ### 2026-12-03: E6 full grid evaluated (Step 7)
 

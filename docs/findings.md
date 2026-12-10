@@ -325,3 +325,82 @@ These are almost exactly the Step 5 numbers (GRU − MLP was −0.0018 on test a
 - On Inferno, learned memory adds at most about 0.002 log loss over a feed-forward network given the same inputs, and only on test.
 - Positions, and a neural model instead of trees, are what improve the predictions.
 - **The bar for the hybrid model:** the GRU + pos grid run is the model to beat (0.4167 test, 0.4099 validation). A hybrid has to beat it and its own feed-forward twin, and should be checked against LightGBM + pos late in the round, where the MLP was weak.
+
+## Step 8: hybrid model (GRU over positions + feed-forward over the current frame)
+
+**Why we ran it:** Steps 5–7 left a small, test-only memory gain with positions. If memory helps through movement, a GRU that reads only the position features, next to a feed-forward branch that sees the whole current frame, should beat its feed-forward twin and the plain GRU + pos.
+
+**Expectation:** hybrid < twin, and hybrid ≤ GRU + pos (0.4167 test).
+
+**Setup:** `configs/hybrid.yaml`, `configs/hybrid_twin.yaml`; same 18-config grid and 5 seeds as E1 / E6; both trained on a Colab T4 (decisions.md 2026-12-09). Grid winners: hybrid 64 × 2 × 0.4, twin 64 × 2 × 0.2; the 18 configs span 0.4126–0.4152 (hybrid) and 0.4122–0.4146 (twin) on validation.
+
+**Result (round-weighted log loss, 5-seed means):**
+
+| Model | Test | Validation |
+|---|---|---|
+| Hybrid | 0.4168 [0.4012, 0.4310] | 0.4102 |
+| Twin (no memory) | 0.4184 | 0.4101 |
+| GRU + pos (grid) | 0.4167 | 0.4099 |
+| LightGBM + pos | 0.4262 | 0.4157 |
+
+| Paired difference | Test | Validation |
+|---|---|---|
+| Hybrid − twin (memory of movement) | −0.0015 [−0.0031, +0.0000] | +0.0001 [−0.0020, +0.0021] |
+| Hybrid − GRU + pos | +0.0001 [−0.0014, +0.0018] | +0.0003 [−0.0024, +0.0026] |
+| Hybrid − LightGBM + pos | **−0.0094 [−0.0160, −0.0027]** | −0.0055 [−0.0138, +0.0023] |
+
+**Per bucket (test):** the twin is worse than the hybrid at 100 s (+0.003 [+0.000, +0.006]) and post-plant (+0.003 [+0.000, +0.006]); on validation no group excludes 0. At 140 s+ the hybrid is **worse than GRU + pos** (GRU + pos − hybrid −0.036 [−0.072, −0.011], 100 rounds) and level with LightGBM + pos.
+
+**Reading:**
+
+- **Same picture as Steps 5–7.** Memory of movement buys about 0.0015 on test, with a CI touching 0, and nothing on validation.
+- **Splitting the network does not help.** The hybrid ties the plain GRU + pos overall, and late in long rounds it is worse: its feed-forward branch seems to bring back the MLP's late-round weakness.
+- Both neural models still beat LightGBM + pos on test, not on validation.
+
+**Conclusion after Step 8:** a hybrid architecture adds nothing over GRU + pos. The evidence that memory helps on Inferno stays at "≤ 0.002, test only".
+
+### Step 8b: grid-edge check (hidden 16 / 32)
+
+Both hybrid winners sat at hidden 64, the grid's smallest, so `hybrid_small` and `hybrid_twin_small` searched hidden 16 / 32 (12 configs, then 5 seeds; T4). Both picked 32 × 2 × 0.2.
+
+| Run | Test | Validation |
+|---|---|---|
+| Hybrid (main grid) | 0.4168 | 0.4102 |
+| Hybrid, hidden 16 / 32 | 0.4186 | 0.4100 |
+| Twin (main grid) | 0.4184 | 0.4101 |
+| Twin, hidden 16 / 32 | 0.4179 | 0.4103 |
+
+- On validation, where models are selected, the smaller networks are level (all within 0.0003).
+- On test the small hybrid is worse than the main one (−0.0018 [−0.0034, −0.0002] for main − small), and small hybrid − small twin is +0.0007 [−0.0005, +0.0018].
+- **Reading:** the grid is flat below 64 as well. Test differences of ~0.002 come and go between equally good validation picks, which is the size of the hybrid − twin "gain" in Step 8. The main runs stand.
+
+## Step 9: E3, GRU vs. LSTM
+
+**Why we ran it:** to check whether the cell type matters, and whether the small GRU-over-MLP edge with positions (Steps 5–7) is about memory in general or about this GRU run.
+
+**Setup:** `lstm` (frame + context, vs. the E1 GRU) and `lstm_position_grid` (+ positions, vs. `gru_position_grid`); same 18-config grid and 5 seeds; Colab T4 (the GRUs ran on CPU). Winners: 256 × 1 × 0.4 (E1 GRU: 256 × 1 × 0.2) and 64 × 1 × 0.2 (GRU + pos: 128 × 1 × 0.4).
+
+| Model | Test | Validation |
+|---|---|---|
+| LSTM | 0.4231 | 0.4160 |
+| GRU (E1) | 0.4231 | 0.4146 |
+| MLP snapshot | 0.4230 | 0.4158 |
+| LSTM + pos | 0.4184 | 0.4105 |
+| GRU + pos | 0.4167 | 0.4099 |
+| MLP + pos | 0.4186 | 0.4106 |
+
+| Paired difference | Test | Validation |
+|---|---|---|
+| GRU − LSTM | −0.0000 [−0.0013, +0.0013] | −0.0014 [−0.0036, +0.0009] |
+| MLP snapshot − LSTM | −0.0001 [−0.0018, +0.0015] | −0.0003 [−0.0028, +0.0026] |
+| GRU + pos − LSTM + pos | −0.0017 [−0.0033, −0.0001] | −0.0006 [−0.0030, +0.0022] |
+| MLP + pos − LSTM + pos | +0.0002 [−0.0015, +0.0020] | +0.0000 [−0.0027, +0.0025] |
+| LightGBM + pos − LSTM + pos | **+0.0079 [+0.0013, +0.0143]** | +0.0051 [−0.0035, +0.0141] |
+
+**Reading:**
+
+- **Without positions, the cell type does not matter:** LSTM = GRU = MLP on test to four decimals.
+- **With positions, the LSTM matches the MLP, not the GRU.** A second recurrent model with the same memory budget shows none of the GRU + pos test edge. The GRU + pos − MLP + pos gap (−0.0019 on test, nothing on validation) therefore looks specific to that GRU run, not a property of memory.
+- The neural models' edge over LightGBM holds for the LSTM too.
+
+**Conclusion after Step 9:** on Inferno, with round context and the current frame as input, memory (GRU, LSTM, or a GRU over positions) adds nothing that replicates. The gains come from positions and from the neural model family.

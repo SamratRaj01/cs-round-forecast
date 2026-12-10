@@ -50,7 +50,7 @@ Tick items as they are finished. What happened in each step is in [`progress.md`
 - [x] `src/dataset.py`: padding and masks
 - [x] Unit test: padding masks (`tests/test_dataset.py`, plus causality, padding invariance, fresh hidden state, MLP has no memory)
 - [x] Model 3: GRU (hidden state reset every round)
-- [ ] Model 3b: LSTM (optional)
+- [x] Model 3b: LSTM (`lstm`, `lstm_position_grid`; Colab T4)
 - [x] Hyperparameter tuning on validation (GRU and LightGBM; 18 configs each, `results/metrics/*/tuning.csv`)
 
 ## 4. Evaluation
@@ -69,10 +69,11 @@ Tick items as they are finished. What happened in each step is in [`progress.md`
 
 - [x] E1: Models 0, 1, 2, 3 on Inferno (`compare_lgbm_snapshot_vs_lgbm_history_vs_gru_vs_mlp_snapshot`)
 - [x] E2: log loss by time into round and by phase (tables, plots, per-bucket paired CIs: `paired_by_*`)
-- [ ] E3: GRU vs. LSTM
+- [x] E3: GRU vs. LSTM (no difference without positions; with positions LSTM ≈ MLP; `findings.md` Step 9)
 - [ ] E4: round context as features vs. as `h_0`
 - [ ] E5: GRU without round context
 - [x] E6: player-position features (E1 architectures and full grid; retuning changed nothing; late GRU-vs-MLP gap is an MLP weakness; `findings.md` Steps 5–7)
+- [x] Model 4: hybrid (GRU over positions + feed-forward) and its twin, on a Colab T4 (`findings.md` Step 8; grid-edge check at hidden 16 / 32, Step 8b)
 - [ ] E7: repeat E1 on Mirage (optional)
 - [ ] E8: all maps with a map embedding (stretch)
 

@@ -1,0 +1,24 @@
+# Grid-edge check (2026-12-09): both winners sat at hidden 64, the grid's smallest; same grid below it.
+# Model 4: hybrid.
+# Memory branch over the 20 position features + feed-forward branch over the whole current frame
+# (decisions.md 2026-12-09). Here a 12-config grid (hidden 16 / 32); seeds and early stopping as E1 / E6.
+run_name: hybrid_small
+model: rnn
+cell: hybrid_gru
+features: [frame, context, position]
+seeds: [0, 1, 2, 3, 4]
+rnn:
+  memory_features: [position]   # what the memory branch sees
+  device: cuda          # trained on a Colab T4; hybrid and twin on the same hardware
+  proj: 64              # Linear(-> 64) + ReLU at the start of each branch
+  batch_size: 64        # rounds per batch, padded and masked
+  lr: 0.001
+  clip: 1.0
+  max_epochs: 100
+  patience: 10          # epochs without a val improvement
+  threads: 4
+  grid:
+    hidden: [16, 32]
+    layers: [1, 2]
+    dropout: [0.0, 0.2, 0.4]
+  tune_seed: 0

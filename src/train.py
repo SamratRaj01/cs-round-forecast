@@ -4,6 +4,10 @@
     python -m src.train --config configs/lgbm_snapshot.yaml
     python -m src.train --config configs/gru.yaml            # also mlp_snapshot.yaml, lstm.yaml
     python -m src.train --config configs/gru.yaml --resume   # rnn: keep the run dir, skip grid configs in tuning.csv
+    python -m src.train --config configs/hybrid.yaml         # Model 4: GRU over positions + feed-forward (hybrid_twin.yaml)
+
+rnn cells: gru, lstm, mlp (SequenceModel); hybrid_gru, hybrid_mlp (HybridModel; rnn.memory_features names the
+feature groups the memory branch sees). rnn.device: cpu (default), cuda or auto.
 
 Writes results/metrics/<run_name>/:
     config.yaml           the config as run, plus the chosen hyperparameters
@@ -117,7 +121,7 @@ def pending_combos(combos: list[tuple], names: list[str], done: pd.DataFrame | N
     return [(i, c) for i, c in enumerate(combos, 1) if tuple(float(v) for v in c) not in finished]
 
 
-def _rnn_predict(model, ds, batch_size: int = 256) -> np.ndarray:
+def _rnn_predict(model, ds, batch_size: int = 256, device: str = "cpu") -> np.ndarray:
     """Flattened probabilities in RoundSequences order (round_key, frame_idx)."""
     import torch
     from src.dataset import collate
@@ -127,23 +131,38 @@ def _rnn_predict(model, ds, batch_size: int = 256) -> np.ndarray:
     with torch.no_grad():
         for i in range(0, len(ds), batch_size):
             x, _, mask, lengths = collate([ds[j] for j in range(i, min(i + batch_size, len(ds)))])
-            p = torch.sigmoid(model(x))
+            p = torch.sigmoid(model(x.to(device))).cpu()
             out.extend(p[b, :lengths[b]].numpy() for b in range(len(lengths)))
     return np.concatenate(out).astype(np.float64)
 
 
-def train_rnn(ds: dict, cell: str, hp: dict, rc: dict, seed: int, n_features: int, log_prefix: str = ""):
+def build_model(cell: str, hp: dict, rc: dict, features: list[str]):
+    """SequenceModel for gru / lstm / mlp; HybridModel for hybrid_gru / hybrid_mlp (its twin)."""
+    from src.models.recurrent import HybridModel, SequenceModel
+
+    if cell.startswith("hybrid_"):
+        memory = set(feature_list(rc["memory_features"]))
+        idx = [i for i, f in enumerate(features) if f in memory]
+        if len(idx) != len(memory):
+            raise ValueError(f"memory features missing from the model's features: {sorted(memory - set(features))}")
+        return HybridModel(len(features), idx, memory_cell=cell.removeprefix("hybrid_"), hidden=hp["hidden"],
+                           layers=hp["layers"], dropout=hp["dropout"], proj=rc["proj"])
+    return SequenceModel(len(features), cell=cell, hidden=hp["hidden"], layers=hp["layers"],
+                         dropout=hp["dropout"], proj=rc["proj"])
+
+
+def train_rnn(ds: dict, cell: str, hp: dict, rc: dict, seed: int, features: list[str], log_prefix: str = ""):
     """One model: Adam, masked BCE, clipping, early stopping on val round-weighted log loss."""
     import copy
 
     import torch
     from src.dataset import collate
     from src.evaluate import frame_logloss
-    from src.models.recurrent import SequenceModel, masked_bce
+    from src.models.recurrent import masked_bce
 
     set_seeds(seed)
-    model = SequenceModel(n_features, cell=cell, hidden=hp["hidden"], layers=hp["layers"],
-                          dropout=hp["dropout"], proj=rc["proj"])
+    device = rc.get("device", "cpu")
+    model = build_model(cell, hp, rc, features).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=rc["lr"])
     loader = torch.utils.data.DataLoader(ds["train"], batch_size=rc["batch_size"], shuffle=True, collate_fn=collate,
                                          generator=torch.Generator().manual_seed(seed))
@@ -156,6 +175,7 @@ def train_rnn(ds: dict, cell: str, hp: dict, rc: dict, seed: int, n_features: in
         model.train()
         total, frames = 0.0, 0
         for x, y, mask, _ in loader:
+            x, y, mask = x.to(device), y.to(device), mask.to(device)
             loss = masked_bce(model(x), y, mask)
             opt.zero_grad()
             loss.backward()
@@ -163,7 +183,7 @@ def train_rnn(ds: dict, cell: str, hp: dict, rc: dict, seed: int, n_features: in
             opt.step()
             total += loss.item() * mask.sum().item()
             frames += mask.sum().item()
-        pv = _rnn_predict(model, ds["val"])
+        pv = _rnn_predict(model, ds["val"], device=device)
         per_round = np.bincount(rid, weights=frame_logloss(yv, pv), minlength=n_val_rounds) / ds["val"].lengths.numpy()
         val_rw = float(per_round.mean())   # round-weighted log loss, the headline metric
         history.append({"epoch": epoch, "train_loss": total / frames, "val_rw_logloss": val_rw})
@@ -184,7 +204,17 @@ def run_rnn(cfg: dict, data: dict, features: list[str], info: dict, out_dir: Pat
     import torch
     from src.dataset import RoundSequences, Scaler
 
-    rc = cfg["rnn"]
+    rc = dict(cfg["rnn"])
+    if rc.get("device", "cpu") == "auto":
+        rc["device"] = "cuda" if torch.cuda.is_available() else "cpu"
+    if rc.get("device", "cpu") == "cuda":
+        os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")   # deterministic cuBLAS (set before first use)
+        if not torch.cuda.is_available():
+            raise SystemExit("rnn.device is cuda but no GPU is visible")
+        torch.backends.cudnn.benchmark = False
+        torch.backends.cudnn.deterministic = True
+        info["gpu"] = torch.cuda.get_device_name(0)
+    info["device"] = rc.get("device", "cpu")
     torch.set_num_threads(rc.get("threads", 4))
     info["num_threads"] = torch.get_num_threads()
     scaler = Scaler.fit(data["train"], features)            # training frames only
@@ -213,7 +243,7 @@ def run_rnn(cfg: dict, data: dict, features: list[str], info: dict, out_dir: Pat
             info["tuning_resumed_configs"] = len(combos) - len(todo)
         for i, values in todo:
             hp = {**fixed, **dict(zip(names, values))}
-            _, r, hist = train_rnn(ds, cfg["cell"], hp, rc, rc["tune_seed"], len(features), f"[{i:2d}/{len(combos)}] ")
+            _, r, hist = train_rnn(ds, cfg["cell"], hp, rc, rc["tune_seed"], features, f"[{i:2d}/{len(combos)}] ")
             rows.append({**dict(zip(names, values)), **r})
             histories += [{"stage": "tune", **dict(zip(names, values)), **h} for h in hist]
             pd.DataFrame(rows).to_csv(out_dir / "tuning.csv", index=False)   # partial results survive a crash
@@ -233,10 +263,10 @@ def run_rnn(cfg: dict, data: dict, features: list[str], info: dict, out_dir: Pat
     ckpt = out_dir / "checkpoints"
     ckpt.mkdir(exist_ok=True)
     for seed in cfg["seeds"]:
-        model, r, hist = train_rnn(ds, cfg["cell"], hp, rc, seed, len(features), "final ")
+        model, r, hist = train_rnn(ds, cfg["cell"], hp, rc, seed, features, "final ")
         histories += [{"stage": f"seed{seed}", **h} for h in hist]
         torch.save(model.state_dict(), ckpt / f"seed{seed}.pt")
-        preds[seed] = {s: _rnn_predict(model, ds[s]) for s in ("val", "test")}
+        preds[seed] = {s: _rnn_predict(model, ds[s], device=rc.get("device", "cpu")) for s in ("val", "test")}
         per_seed[seed] = r
     info["per_seed_training"] = per_seed
     pd.DataFrame(histories).to_csv(out_dir / "history.csv", index=False)

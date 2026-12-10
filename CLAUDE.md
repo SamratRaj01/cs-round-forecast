@@ -118,6 +118,11 @@ python -m src.train --config configs/mlp_snapshot.yaml    # MLP snapshot, same g
 python -m src.train --config configs/lgbm_history.yaml   # Model 2, same grid as Model 1, ~2 min
 python -m src.train --config configs/lgbm_position.yaml  # E6: + position features, ~3 min
 python -m src.train --config configs/gru_position_grid.yaml  # E6 full grid (also mlp_position_grid), CPU, ~4-5 h
+python -m src.train --config configs/hybrid.yaml         # Model 4 hybrid (also hybrid_twin.yaml); rnn.device: cuda
+# Colab GPU (google-colab-cli, signed in once with `colab sessions`); the VM bills until `stop`
+scripts/colab_train.sh new hybrid T4 && scripts/colab_train.sh push hybrid
+scripts/colab_train.sh start hybrid configs/hybrid.yaml configs/hybrid_twin.yaml   # detached; check with `status hybrid`
+scripts/colab_train.sh pull hybrid hybrid hybrid_twin && scripts/colab_train.sh stop hybrid
 # note: never load torch and lightgbm in one process (macOS libomp segfault, either order)
 
 # evaluate (test split by default; --split val)

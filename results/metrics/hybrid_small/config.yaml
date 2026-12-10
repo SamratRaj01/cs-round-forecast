@@ -1,0 +1,40 @@
+run_name: hybrid_small
+model: rnn
+cell: hybrid_gru
+features:
+- frame
+- context
+- position
+seeds:
+- 0
+- 1
+- 2
+- 3
+- 4
+rnn:
+  memory_features:
+  - position
+  device: cuda
+  proj: 64
+  batch_size: 64
+  lr: 0.001
+  clip: 1.0
+  max_epochs: 100
+  patience: 10
+  threads: 4
+  grid:
+    hidden:
+    - 16
+    - 32
+    layers:
+    - 1
+    - 2
+    dropout:
+    - 0.0
+    - 0.2
+    - 0.4
+  tune_seed: 0
+resolved_params:
+  hidden: 32
+  layers: 2
+  dropout: 0.2

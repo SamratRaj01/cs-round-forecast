@@ -46,6 +46,6 @@ def environment() -> dict:
         "platform": platform.platform(),
         "cpu_count": os.cpu_count(),
         "packages": versions,
-        "git_commit": git("rev-parse", "HEAD"),
+        "git_commit": git("rev-parse", "HEAD") or os.environ.get("GIT_COMMIT"),   # GIT_COMMIT: remote VMs have no .git
         "git_dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
     }

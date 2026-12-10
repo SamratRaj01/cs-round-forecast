@@ -47,6 +47,55 @@ class SequenceModel(nn.Module):
         return self.head(self.drop(h)).squeeze(-1)
 
 
+def _mlp(d_in: int, hidden: int, layers: int, dropout: float) -> nn.Sequential:
+    blocks = []
+    for i in range(layers):
+        blocks += [nn.Linear(d_in if i == 0 else hidden, hidden), nn.ReLU()]
+        if i < layers - 1:
+            blocks.append(nn.Dropout(dropout))
+    return nn.Sequential(*blocks)
+
+
+class HybridModel(nn.Module):
+    """Hybrid (Model 4): memory over some features, feed-forward over the whole current frame.
+
+        memory branch   x_t[mem] -> Linear(-> proj) + ReLU -> GRU (memory_cell="gru")
+                                                           or MLP (memory_cell="mlp": the twin, no memory)
+        current branch  x_t      -> Linear(-> proj) + ReLU -> MLP
+        head            concat(memory, current) -> Dropout -> Linear(2 * hidden -> 1)
+
+    Both branches share hidden / layers / dropout. The twin differs from the hybrid only in the
+    memory core, so hybrid − twin isolates memory over the memory features. The GRU state starts
+    at zero every round; every output is causal.
+    """
+
+    def __init__(self, n_features: int, memory_idx: list[int], memory_cell: str = "gru", hidden: int = 128,
+                 layers: int = 1, dropout: float = 0.2, proj: int = 64):
+        super().__init__()
+        if memory_cell not in ("gru", "mlp"):
+            raise ValueError("memory_cell must be 'gru' or 'mlp'")
+        if not memory_idx or min(memory_idx) < 0 or max(memory_idx) >= n_features:
+            raise ValueError(f"memory_idx must be non-empty indices into {n_features} features")
+        self.memory_cell = memory_cell
+        self.register_buffer("memory_idx", torch.tensor(memory_idx, dtype=torch.long), persistent=False)
+        self.memory_proj = nn.Sequential(nn.Linear(len(memory_idx), proj), nn.ReLU())
+        if memory_cell == "gru":
+            self.memory = nn.GRU(proj, hidden, num_layers=layers, batch_first=True,
+                                 dropout=dropout if layers > 1 else 0.0)
+        else:
+            self.memory = _mlp(proj, hidden, layers, dropout)
+        self.current = nn.Sequential(nn.Linear(n_features, proj), nn.ReLU(), _mlp(proj, hidden, layers, dropout))
+        self.drop = nn.Dropout(dropout)
+        self.head = nn.Linear(2 * hidden, 1)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """x [B, T, d] -> logits [B, T]. No initial state is passed: h_0 = 0 per round."""
+        m = self.memory_proj(x.index_select(-1, self.memory_idx))
+        m = self.memory(m)[0] if self.memory_cell == "gru" else self.memory(m)
+        h = torch.cat([m, self.current(x)], dim=-1)
+        return self.head(self.drop(h)).squeeze(-1)
+
+
 def masked_bce(logits: torch.Tensor, y: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
     """Binary cross-entropy averaged over real frames (per frame, unweighted). y [B] is broadcast."""
     target = y[:, None].expand_as(logits)
