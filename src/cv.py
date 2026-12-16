@@ -84,11 +84,11 @@ def fit_predict(cfg: dict, params: dict, parts: dict, features: list[str], seeds
             preds[seed] = predict_lgbm(booster, parts["test"], features)
             print(f"  {prefix}seed {seed} -> stop-set rw logloss {info[seed]['val_rw_logloss']:.4f}", flush=True)
         return preds, info
-    from src.dataset import RoundSequences, Scaler
+    from src.dataset import Scaler, make_sequences
     from src.train import _rnn_predict, train_rnn
     rc = cfg["rnn"]
     scaler = Scaler.fit(parts["train"], features)
-    ds = {s: RoundSequences(d, scaler) for s, d in parts.items()}
+    ds = {s: make_sequences(d, scaler, rc) for s, d in parts.items()}
     assert ds["test"].frame_order.reset_index(drop=True).equals(parts["test"][["round_key", "frame_idx"]])
     for seed in seeds:
         model, info[seed], _ = train_rnn(ds, cfg["cell"], params, rc, seed, features, prefix)
@@ -100,7 +100,9 @@ def run(name: str, device: str) -> None:
     cv = yaml.safe_load(CV_CONFIG.read_text())
     cfg = yaml.safe_load(Path(f"configs/{name}.yaml").read_text())
     assert cfg["run_name"] == name
-    params, seeds = cv["models"][name], cv["seeds"]
+    seeds = cv["seeds"]
+    # models outside the planned six use the settings of their own finished grid
+    params = cv["models"].get(name) or json.loads((METRICS_DIR / name / "run_info.json").read_text())["params"]
     folds = pd.read_csv(FOLDS_CSV)
     out_dir = METRICS_DIR / f"cv_{name}"
     if (out_dir / "predictions.parquet").exists():
@@ -144,8 +146,10 @@ def run(name: str, device: str) -> None:
           f"({time.time() - t0:.0f} s)", flush=True)
 
 
-def compare() -> None:
-    names = list(yaml.safe_load(CV_CONFIG.read_text())["models"])
+def compare(runs: list[str] | None = None) -> None:
+    """The six planned models, or any `runs`, each against the last one."""
+    names = runs or list(yaml.safe_load(CV_CONFIG.read_text())["models"])
+    pairs_wanted = [("vs. last", n, runs[-1]) for n in runs[:-1]] if runs else PAIRS
     base = None
     for n in names:
         p = pd.read_parquet(METRICS_DIR / f"cv_{n}" / "predictions.parquet")
@@ -154,7 +158,7 @@ def compare() -> None:
         elif not base[["round_key", "frame_idx", "fold"]].equals(p[["round_key", "frame_idx", "fold"]]):
             raise ValueError(f"{n}: frames or folds differ")
         base[n] = p.p.values
-    out = METRICS_DIR / "cv"
+    out = METRICS_DIR / ("cv_compare_" + "_vs_".join(runs) if runs else "cv")
     out.mkdir(exist_ok=True)
     ci = bootstrap(base, names, "logloss", "round")["models"]
     rows = []
@@ -167,7 +171,7 @@ def compare() -> None:
     models = pd.DataFrame(rows)
     models.to_csv(out / "models.csv", index=False)
     rows = []
-    for q, m, r in PAIRS:
+    for q, m, r in pairs_wanted:
         d = bootstrap(base, [r, m], "logloss", "round", ref=r)["diffs"][m]
         per = [(models.set_index("model").loc[m, f"fold{k}"] - models.set_index("model").loc[r, f"fold{k}"])
                for k in sorted(base.fold.unique())]
@@ -189,7 +193,7 @@ def main() -> None:
     r = sub.add_parser("run")
     r.add_argument("--model", required=True)
     r.add_argument("--device", default="cpu", choices=["cpu", "cuda"])
-    sub.add_parser("compare")
+    sub.add_parser("compare").add_argument("--runs", nargs="+", help="cv runs; each is compared with the last")
     a = ap.parse_args()
     if a.cmd == "folds":
         if FOLDS_CSV.exists():
@@ -202,7 +206,7 @@ def main() -> None:
     elif a.cmd == "run":
         run(a.model, a.device)
     else:
-        compare()
+        compare(a.runs)
 
 
 if __name__ == "__main__":

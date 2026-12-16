@@ -46,6 +46,11 @@ class SequenceModel(nn.Module):
         h = self.core(h) if self.cell == "mlp" else self.core(h)[0]
         return self.head(self.drop(h)).squeeze(-1)
 
+    def step(self, x: torch.Tensor, state=None):
+        """Like forward, but continues from `state` and returns (logits, new state). Cross-round GRU only."""
+        h, state = self.core(self.proj(x), state)
+        return self.head(self.drop(h)).squeeze(-1), state
+
 
 def _mlp(d_in: int, hidden: int, layers: int, dropout: float) -> nn.Sequential:
     blocks = []

@@ -121,10 +121,41 @@ def pending_combos(combos: list[tuple], names: list[str], done: pd.DataFrame | N
     return [(i, c) for i, c in enumerate(combos, 1) if tuple(float(v) for v in c) not in finished]
 
 
-def _rnn_predict(model, ds, batch_size: int = 256, device: str = "cpu") -> np.ndarray:
-    """Flattened probabilities in RoundSequences order (round_key, frame_idx)."""
+def match_chunks(x, y, mask, size: int):
+    """Consecutive pieces of a batch of matches, `size` frames each."""
+    for i in range(0, x.shape[1], size):
+        yield x[:, i:i + size], y[:, i:i + size], mask[:, i:i + size]
+
+
+def _train_matches(model, loader, opt, rc: dict, device: str) -> tuple[float, float]:
+    """One epoch of the cross-round GRU: the state runs through the match, gradients stay within a chunk."""
     import torch
-    from src.dataset import collate
+
+    total, frames = 0.0, 0.0
+    for x, y, mask, _ in loader:
+        state = None                                         # every match starts from zero
+        for xc, yc, mc in match_chunks(x, y, mask, rc["chunk"]):
+            xc, yc, mc = xc.to(device), yc.to(device), mc.to(device)
+            logits, state = model.step(xc, state)
+            state = state.detach()
+            loss = (torch.nn.functional.binary_cross_entropy_with_logits(logits, yc, reduction="none") * mc).sum()
+            opt.zero_grad()
+            # fixed denominator: the last chunks hold few matches and should not count as much as full ones
+            (loss / (rc["batch_size"] * rc["chunk"])).backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), rc["clip"])
+            opt.step()
+            total += loss.item()
+            frames += mc.sum().item()
+    return total, frames
+
+
+def _rnn_predict(model, ds, batch_size: int = 256, device: str = "cpu") -> np.ndarray:
+    """Flattened probabilities in dataset order (round_key, frame_idx), for rounds or whole matches."""
+    import torch
+    from src.dataset import MatchSequences, collate, collate_matches
+
+    if isinstance(ds, MatchSequences):
+        collate, batch_size = collate_matches, min(batch_size, 32)
 
     model.eval()
     out = []
@@ -156,7 +187,7 @@ def train_rnn(ds: dict, cell: str, hp: dict, rc: dict, seed: int, features: list
     import copy
 
     import torch
-    from src.dataset import collate
+    from src.dataset import MatchSequences, collate, collate_matches
     from src.evaluate import frame_logloss
     from src.models.recurrent import masked_bce
 
@@ -164,17 +195,18 @@ def train_rnn(ds: dict, cell: str, hp: dict, rc: dict, seed: int, features: list
     device = rc.get("device", "cpu")
     model = build_model(cell, hp, rc, features).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=rc["lr"])
-    loader = torch.utils.data.DataLoader(ds["train"], batch_size=rc["batch_size"], shuffle=True, collate_fn=collate,
+    by_match = isinstance(ds["train"], MatchSequences)
+    loader = torch.utils.data.DataLoader(ds["train"], batch_size=rc["batch_size"], shuffle=True,
+                                         collate_fn=collate_matches if by_match else collate,
                                          generator=torch.Generator().manual_seed(seed))
-    yv = np.repeat(ds["val"].y.numpy(), ds["val"].lengths.numpy())
-    rid = np.repeat(np.arange(len(ds["val"])), ds["val"].lengths.numpy())
-    n_val_rounds = len(ds["val"])
+    yv, rid = ds["val"].frame_y, ds["val"].frame_round
+    round_len = np.bincount(rid)
 
     best, best_state, best_epoch, history, t0 = np.inf, None, 0, [], time.time()
     for epoch in range(1, rc["max_epochs"] + 1):
         model.train()
-        total, frames = 0.0, 0
-        for x, y, mask, _ in loader:
+        total, frames = _train_matches(model, loader, opt, rc, device) if by_match else (0.0, 0)
+        for x, y, mask, _ in () if by_match else loader:
             x, y, mask = x.to(device), y.to(device), mask.to(device)
             loss = masked_bce(model(x), y, mask)
             opt.zero_grad()
@@ -184,7 +216,7 @@ def train_rnn(ds: dict, cell: str, hp: dict, rc: dict, seed: int, features: list
             total += loss.item() * mask.sum().item()
             frames += mask.sum().item()
         pv = _rnn_predict(model, ds["val"], device=device)
-        per_round = np.bincount(rid, weights=frame_logloss(yv, pv), minlength=n_val_rounds) / ds["val"].lengths.numpy()
+        per_round = np.bincount(rid, weights=frame_logloss(yv, pv), minlength=len(round_len)) / round_len
         val_rw = float(per_round.mean())   # round-weighted log loss, the headline metric
         history.append({"epoch": epoch, "train_loss": total / frames, "val_rw_logloss": val_rw})
         if val_rw < best - 1e-6:
@@ -222,13 +254,13 @@ def setup_device(rc: dict) -> dict:
 def run_rnn(cfg: dict, data: dict, features: list[str], info: dict, out_dir: Path,
             resume: bool = False) -> dict[int, dict[str, np.ndarray]]:
     import torch
-    from src.dataset import RoundSequences, Scaler
+    from src.dataset import Scaler, make_sequences
 
     rc = dict(cfg["rnn"])
     info.update(setup_device(rc))
     scaler = Scaler.fit(data["train"], features)            # training frames only
     info["scaler"] = scaler.to_dict()
-    ds = {s: RoundSequences(data[s], scaler) for s in ("train", "val", "test")}
+    ds = {s: make_sequences(data[s], scaler, rc) for s in ("train", "val", "test")}
     for s in ("val", "test"):                                 # prediction order == data order
         assert ds[s].frame_order.reset_index(drop=True).equals(data[s][["round_key", "frame_idx"]])
 

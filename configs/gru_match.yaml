@@ -1,0 +1,23 @@
+# Cross-round GRU + positions: hidden state carried through the whole match (decisions.md 2026-12-16, exploratory).
+# Same inputs, 18-config grid, seeds and early stopping as gru_position_grid.
+run_name: gru_match
+model: rnn
+cell: gru
+features: [frame, context, position]
+seeds: [0, 1, 2, 3, 4]
+rnn:
+  sequence: match       # default is "round": state reset every round
+  chunk: 1024           # frames per gradient chunk; the state is carried (detached) between chunks
+  batch_size: 16        # matches per batch
+  device: cuda
+  proj: 64
+  lr: 0.001
+  clip: 1.0
+  max_epochs: 100
+  patience: 10
+  threads: 4
+  grid:
+    hidden: [64, 128, 256]
+    layers: [1, 2]
+    dropout: [0.0, 0.2, 0.4]
+  tune_seed: 0

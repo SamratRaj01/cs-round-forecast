@@ -198,3 +198,12 @@ Still deferred: buy-type cutoffs (per side, from the training-split economy hist
 - **Rules, fixed now:** a difference counts if the 95% paired match-bootstrap CI of round-weighted log loss on the held-out predictions excludes 0. Memory: GRU − MLP and GRU + pos − MLP + pos. Model family: MLP and GRU − LightGBM, with and without positions. Positions: each model with − without. The bootstrap does not capture that the folds' training sets overlap, so a CI that only just excludes 0 is weak evidence.
 - **Hardware:** the two GRUs on a Colab T4, the other four on the Mac CPU (GPU and CPU agreed to about 1e-4 before).
 - **Naming (2026-12-16, user's choice):** the report, its figures and the deck say **FFNN** instead of MLP. Run names, code and the earlier logs keep `mlp` / MLP; they mean the same model.
+
+## 2026-12-16 — Cross-round GRU (exploratory; written before training)
+
+- **What (user's choice; a deliberate exception to design rule 2):** GRU + pos whose hidden state is carried through the whole match instead of being reset every round. GRU only. Everything else in the project keeps the per-round reset. Branch `cross-round-gru`; `main` is tagged `before-cross-round-gru`.
+- **How:** one sequence per match = its scored frames in order (1,961–8,605 frames). The state starts at zero for each match. Training runs through 16 matches in parallel in chunks of 1,024 frames (about 5 rounds): gradients flow within a chunk, and the state is carried, without gradient, into the next one. That is about as many rounds per update (~80 vs. 64) and updates per epoch (~90 vs. 85) as the per-round GRU.
+- **Causal:** round-end frames are still excluded. The result of an earlier round reaches the model only through the next round's score, after it is known.
+- **Same as `gru_position_grid`:** inputs, 18-config grid on validation, 5 seeds, optimizer, early stopping. Then CV on the same folds with the winning settings, 3 seeds.
+- **Rule, fixed now:** cross-round memory helps if the 95% paired CI of (`gru_match` − `gru_position_grid`) **in CV** lies entirely below 0. Test is reported next to it, as a check on direction.
+- **Limits:** a gain would compare a GRU that sees earlier rounds with models that do not, so it would not show that memory beats hand-made summaries of earlier rounds. The batching also differs (whole matches instead of shuffled rounds), so a loss could come from harder training rather than from the memory.

@@ -59,12 +59,47 @@ class RoundSequences(torch.utils.data.Dataset):
         self.lengths = torch.tensor(ends - starts)
         self.round_keys = keys[starts]
         self.frame_order = d[["round_key", "frame_idx"]]   # row order of flattened predictions
+        self.frame_y = y.astype(np.float64)
+        self.frame_round = np.repeat(np.arange(len(starts)), ends - starts)
 
     def __len__(self) -> int:
         return len(self.x)
 
     def __getitem__(self, i: int):
         return self.x[i], self.y[i], self.lengths[i]
+
+
+class MatchSequences(RoundSequences):
+    """Whole matches as sequences, for the cross-round GRU (decisions.md 2026-12-16).
+
+    round_key is <demoId>_<round number, 2 digits> and there is one demo per match, so round_key order keeps
+    matches together and their rounds in playing order. Items are (x [T, d], y [T], length).
+    """
+
+    def __init__(self, frames: pd.DataFrame, scaler: Scaler):
+        super().__init__(frames, scaler)
+        x, y = torch.cat(self.x), torch.from_numpy(self.frame_y).float()
+        demo = self.frame_order.round_key.str.rsplit("_", n=1).str[0].to_numpy()
+        starts = np.flatnonzero(np.r_[True, demo[1:] != demo[:-1]])
+        ends = np.r_[starts[1:], len(demo)]
+        if len(set(demo[starts])) != len(starts):
+            raise ValueError("a match is not contiguous")
+        self.x = [x[s:e] for s, e in zip(starts, ends)]
+        self.y = [y[s:e] for s, e in zip(starts, ends)]
+        self.lengths = torch.tensor(ends - starts)
+
+
+def collate_matches(batch):
+    """Pad to the longest match. Returns x [B, T, d], y [B, T], mask [B, T], lengths [B]."""
+    xs, ys, lengths = zip(*batch)
+    lengths = torch.stack(lengths)
+    x = pad_sequence(list(xs), batch_first=True)
+    return x, pad_sequence(list(ys), batch_first=True), torch.arange(x.shape[1])[None, :] < lengths[:, None], lengths
+
+
+def make_sequences(frames: pd.DataFrame, scaler: Scaler, rc: dict) -> RoundSequences:
+    """One sequence per round (default) or per match (rnn.sequence: match)."""
+    return (MatchSequences if rc.get("sequence", "round") == "match" else RoundSequences)(frames, scaler)
 
 
 def collate(batch):
