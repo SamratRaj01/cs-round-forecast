@@ -1,0 +1,5 @@
+phase,model,ref,estimate,ci_lo,ci_hi,ci_below_zero,ci_above_zero,n_rounds,n_matches
+live,gru_match,gru_position_grid,-0.0016958606774743479,-0.004408452024766163,0.0006097759460005709,False,False,707,27
+live,mlp_position_grid,gru_position_grid,-0.00023308796936027942,-0.0029517947943890456,0.0022150471070349863,False,False,707,27
+planted,gru_match,gru_position_grid,-0.0011319740150133872,-0.004329197337604995,0.001614789445627078,False,False,412,27
+planted,mlp_position_grid,gru_position_grid,-0.0026844326174913224,-0.008669814408016471,0.002748486074662517,False,False,412,27

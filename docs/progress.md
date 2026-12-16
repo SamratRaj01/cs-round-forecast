@@ -21,6 +21,12 @@ Settled questions, with dates (details in `decisions.md`):
 
 ## Log
 
+### 2026-12-16: cross-round GRU (branch `cross-round-gru`)
+
+- `MatchSequences`, `SequenceModel.step`, chunked training with a carried state (`rnn.sequence: match`), `configs/gru_match.yaml`, `cv compare --runs`; 5 new tests, 71 pass. The shared training code still reproduces `mlp_position_grid` seed 0 exactly.
+- CV -0.0007 [-0.0018, +0.0005] vs. the per-round GRU + pos; test +0.0010 [-0.0004, +0.0024]. **Rule not met, no difference.** `findings.md` Step 12.
+- `main` holds everything before this (`2ae3261`, tag `before-cross-round-gru`, pushed). Not in the report or deck.
+
 ### 2026-12-16: 5-fold cross-validation of the six key models
 
 - `src/cv.py`, `configs/cv.yaml`, `tests/test_cv.py` (3 tests, 66 pass); `setup_device` split out of `run_rnn`. 232 train + val matches, same folds for all, frozen settings, 3 seeds. Results in `results/metrics/cv/`.

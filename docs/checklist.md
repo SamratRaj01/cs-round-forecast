@@ -76,6 +76,7 @@ Tick items as they are finished. What happened in each step is in [`progress.md`
 - [x] Model 4: hybrid (GRU over positions + feed-forward) and its twin FFNN, on a Colab T4 (`findings.md` Step 8; grid-edge check at hidden 16 / 32, Step 8b)
 - [x] Contact features for the hybrid and its twin FFNN (no gain for the hybrid; `findings.md` Step 10)
 - [x] 5-fold cross-validation of the six key models (`findings.md` Step 11)
+- [x] Cross-round GRU: memory carried through the match (no difference; `findings.md` Step 12)
 - [ ] E7: repeat E1 on Mirage (optional)
 - [ ] E8: all maps with a map embedding (stretch)
 

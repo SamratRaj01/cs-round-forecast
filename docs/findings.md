@@ -492,3 +492,28 @@ GRU + pos − MLP + pos by seconds into the round. Looked at after Step 11, with
 - **After 120 s the GRU beats the MLP on both CV and test.** At 120–140 s it also beats LightGBM + pos on both (CV −0.0077 [−0.0143, −0.0010], test −0.0120 [−0.0215, −0.0026]), so that bucket is not only an MLP weakness, as Steps 6 and 9 read it. At 140 s+ it is level with LightGBM + pos.
 - Only about 21% of rounds last past 120 s (1,276 of 6,142 in CV), and the GRU is slightly worse before 80 s, so overall it does not win.
 - The two models differ in size as well (GRU 128 hidden, 77,825 parameters; MLP 64 hidden, 7,425), so this is not clean proof that memory is the cause.
+
+## Step 12: carrying the GRU's memory across rounds (exploratory)
+
+**Why we ran it:** resetting the hidden state every round could be holding the GRU back. `gru_match` carries it through the whole match; inputs, grid, seeds and early stopping are those of `gru_position_grid` (decisions.md 2026-12-16). Colab T4. Winner: 256 × 1 × 0.0; the settings checked lie close together, as in every grid so far.
+
+**Rule fixed before training:** it helps if the CV CI of (`gru_match` − `gru_position_grid`) lies entirely below 0.
+
+| Model | CV | Test | Validation |
+|---|---|---|---|
+| GRU + pos, memory across the match | 0.4400 | 0.4177 | 0.4108 |
+| GRU + pos, reset every round | 0.4407 | 0.4167 | 0.4099 |
+| MLP + pos (no memory) | 0.4393 | 0.4186 | 0.4106 |
+
+| Paired difference | CV | Test |
+|---|---|---|
+| **Across the match − reset every round** | −0.0007 [−0.0018, +0.0005], 3 of 5 folds | +0.0010 [−0.0004, +0.0024] |
+| Across the match − MLP + pos | +0.0007 [−0.0004, +0.0018] | −0.0009 (no CI computed) |
+
+**Reading:**
+
+- **The rule is not met.** The difference is small and changes sign between CV and test.
+- If earlier rounds held useful information, the gain should grow as the match goes on. It does not: rounds 2–5, 6–15, 16–30 and 31+ all include 0, in CV and on test. The late-round CV gain at 140 s+ (−0.0062 [−0.0116, −0.0013]) does not appear on test (+0.0015).
+- **Limits:** there are only 205 training matches, so a weak pattern (team habits, form) could be there and not be learned. Hand-made summaries of earlier rounds were not tried.
+
+**Conclusion after Step 12:** with score and economy already given as inputs, carrying memory across rounds makes no measurable difference. The per-round reset did not hold the GRU back.
