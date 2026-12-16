@@ -1,0 +1,5 @@
+case,round_key,why,min_p_winner,ll,n,last_ct,last_t,planted,roundEndReason,roundNum
+Typical,06a7741e-fcfd-4544-906d-58feaf703ecd_08,round log loss closest to the median,0.2123749136924744,0.3627409365509196,147,3.0,5.0,True,TargetBombed,8
+Upset,bde6629e-a6bd-4b8a-9f7c-53ef8e759a1a_27,lowest win probability ever given to the eventual winner,0.0038842582143843174,2.2302933634746642,212,1.0,0.0,True,BombDefused,27
+Retake,6466a672-f5a2-4fec-b54e-a338685661c3_03,defused after the plant: lowest CT probability on the way (after the upset),0.009541781339794397,2.860698680102869,236,3.0,0.0,True,BombDefused,3
+Save,c28a5f89-8fec-47d6-8a20-5263e7f99b26_24,"bomb exploded while CTs were still alive (they saved): most CTs alive, first such round",0.866618025302887,0.01407219253779126,213,5.0,5.0,True,TargetBombed,24

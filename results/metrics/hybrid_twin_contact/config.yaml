@@ -1,0 +1,43 @@
+run_name: hybrid_twin_contact
+model: rnn
+cell: hybrid_mlp
+features:
+- frame
+- context
+- position
+- contact
+seeds:
+- 0
+- 1
+- 2
+- 3
+- 4
+rnn:
+  memory_features:
+  - position
+  - contact
+  device: cuda
+  proj: 64
+  batch_size: 64
+  lr: 0.001
+  clip: 1.0
+  max_epochs: 100
+  patience: 10
+  threads: 4
+  grid:
+    hidden:
+    - 64
+    - 128
+    - 256
+    layers:
+    - 1
+    - 2
+    dropout:
+    - 0.0
+    - 0.2
+    - 0.4
+  tune_seed: 0
+resolved_params:
+  hidden: 64
+  layers: 2
+  dropout: 0.2

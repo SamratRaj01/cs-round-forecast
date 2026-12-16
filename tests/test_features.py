@@ -4,7 +4,7 @@ import copy
 import numpy as np
 import pytest
 
-from src.features import ALL_FEATURES, CONTEXT_FEATURES, POSITION_FEATURES, round_features
+from src.features import ALL_FEATURES, CONTACT_FEATURES, CONTEXT_FEATURES, MAX_DIST, POSITION_FEATURES, round_features
 
 RATE = 128
 T0 = 10_000          # freeze end
@@ -12,11 +12,11 @@ STEP = 64            # 0.5 s
 SITES = {"A": (0.0, 0.0, 0.0), "B": (3000.0, 0.0, 0.0)}   # NEAR_SITE_RADIUS is 1000
 
 
-def player(sid, alive=True, hp=100, bomb=False, zone=False, kit=False, x=0.0, spotters=()):
+def player(sid, alive=True, hp=100, bomb=False, zone=False, kit=False, x=0.0, spotters=(), yaw=0.0):
     return {"steamID": sid, "isAlive": alive, "hp": hp if alive else 0, "armor": 100 if alive else 0,
             "hasHelmet": alive, "equipmentValue": 4000, "hasDefuse": kit and alive,
             "hasBomb": bomb and alive, "isInBombZone": zone and alive,
-            "x": x, "y": 0.0, "z": 0.0, "velocityX": 3.0, "velocityY": 4.0, "velocityZ": 0.0,
+            "x": x, "y": 0.0, "z": 0.0, "velocityX": 3.0, "velocityY": 4.0, "velocityZ": 0.0, "viewX": yaw,
             "spotters": list(spotters)}
 
 
@@ -155,3 +155,51 @@ def test_position_features_need_sites():
     out = round_features(make_round(), RATE)            # no sites: position group left at zero
     for name in POSITION_FEATURES:
         assert not out[name].any(), name
+
+
+def contact_round(ct, t, bomb=(0.0, 0.0, 0.0)):
+    """One-frame round; ct / t are lists of (x, y, yaw, alive)."""
+    rnd = make_round(n_frames=1)
+    for side, spec in (("ct", ct), ("t", t)):
+        players = []
+        for i, (x, y, yaw, alive) in enumerate(spec):
+            p = player(i, alive=alive, x=x, yaw=yaw)
+            p["y"] = y
+            players.append(p)
+        rnd["frames"][0][side]["players"] = players
+    rnd["frames"][0]["bomb"] = None if bomb is None else dict(zip("xyz", bomb))
+    return {k: round_features(rnd, RATE)[k][0] for k in CONTACT_FEATURES}
+
+
+def test_contact_values():
+    # dead T at the CT's feet must be ignored; CT 0 looks along +x at T 0, CT 1 looks away
+    f = contact_round(ct=[(0, 0, 350, True), (0, 2000, 90, True)],
+                      t=[(600, 0, 180, True), (600, 1200, 0, True), (0, 0, 0, False)],
+                      bomb=(600, 0, 0))
+    assert f["enemy_dist_min"] == pytest.approx(600)
+    assert f["ct_enemy_dist_mean"] == pytest.approx((600 + 1000) / 2)
+    assert f["t_enemy_dist_mean"] == pytest.approx((600 + 1000) / 2)
+    assert f["ct_near_enemy"] == 1 and f["t_near_enemy"] == 1    # strictly < 1000
+    assert f["ct_facing"] == 1                                   # 350 deg is 10 deg off +x (wraps around)
+    assert f["t_facing"] == 1                                    # T 0 looks at CT 0; T 1 looks away
+    assert f["ct_bomb_dist"] == pytest.approx(600) and f["t_bomb_dist"] == 0
+
+
+def test_contact_with_one_side_dead_means_far_away():
+    f = contact_round(ct=[(0, 0, 0, True)], t=[(10, 0, 0, False)], bomb=(300, 0, 0))
+    assert f["enemy_dist_min"] == f["ct_enemy_dist_mean"] == f["t_enemy_dist_mean"] == MAX_DIST
+    assert f["ct_near_enemy"] == f["t_near_enemy"] == f["ct_facing"] == f["t_facing"] == 0
+    assert f["ct_bomb_dist"] == pytest.approx(300) and f["t_bomb_dist"] == MAX_DIST
+
+
+def test_contact_distances_capped_and_bomb_unknown():
+    f = contact_round(ct=[(0, 0, 0, True)], t=[(9000, 0, 0, True)], bomb=None)
+    assert f["enemy_dist_min"] == f["ct_bomb_dist"] == f["t_bomb_dist"] == MAX_DIST
+
+
+def test_contact_bomb_position_carries_forward():
+    rnd = make_round()                               # frame 3 has no bomb position, bomb at x = 0 before it
+    for p in rnd["frames"][3]["t"]["players"]:
+        p["x"] = 700.0
+    out = round_features(rnd, RATE)
+    assert out["t_bomb_dist"][3] == pytest.approx(700)

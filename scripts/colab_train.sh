@@ -26,7 +26,8 @@ case "$cmd" in
   new)
     colab new -s "$S" --gpu "${1:-T4}" ;;
   push)
-    tar -cf "$tmp/proj.tar" src configs data/processed/frames_inferno.parquet data/processed/features_inferno.json
+    tar -cf "$tmp/proj.tar" src configs data/processed/frames_inferno.parquet data/processed/features_inferno.json \
+      data/processed/split.csv data/processed/cv_folds.csv
     ls -lh "$tmp/proj.tar"
     # one large upload times out (~30 s write limit), so send small parts (2 MB) to /content (upload does not create
     # directories) and rejoin them on the VM, checked by sha256
@@ -34,9 +35,9 @@ case "$cmd" in
     split -b "${CHUNK:-2m}" "$tmp/proj.tar" "$tmp/part_"   # 8m timed out on some VMs; CHUNK=8m to override
     remote_py <<< 'import glob, os; [os.remove(f) for f in glob.glob("/content/part_*") + glob.glob("/content/proj.tar")]'
     for p in "$tmp"/part_*; do
-      for try in 1 2 3; do
+      for try in 1 2 3 4 5 6; do
         colab upload -s "$S" "$p" "/content/$(basename "$p")" 2>&1 | grep -q "Uploaded" && break   # exit code is 0 even on failure
-        echo "retry $(basename "$p") ($try)"; [ $try = 3 ] && { echo "upload failed"; exit 1; }
+        echo "retry $(basename "$p") ($try)"; [ $try = 6 ] && { echo "upload failed"; exit 1; }; sleep 20
       done
       echo -n "."
     done; echo

@@ -1,0 +1,15 @@
+# 5-fold cross-validation of the six key models (decisions.md 2026-12-16).
+# Each model keeps its own config (features, optimizer, early stopping); params = its grid winner, frozen.
+n_folds: 5
+fold_seed: 0
+stop_fraction: 0.1      # share of matches in the training folds held back for early stopping
+seeds: [0, 1, 2]
+models:
+  lgbm_snapshot:
+    {learning_rate: 0.1, num_leaves: 15, min_child_samples: 1000, feature_fraction: 0.8, bagging_fraction: 0.8, bagging_freq: 1}
+  mlp_snapshot: {hidden: 128, layers: 1, dropout: 0.4}
+  gru: {hidden: 256, layers: 1, dropout: 0.2}
+  lgbm_position:
+    {learning_rate: 0.03, num_leaves: 15, min_child_samples: 5000, feature_fraction: 0.8, bagging_fraction: 0.8, bagging_freq: 1}
+  mlp_position_grid: {hidden: 64, layers: 1, dropout: 0.4}
+  gru_position_grid: {hidden: 128, layers: 1, dropout: 0.4}

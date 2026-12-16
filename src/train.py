@@ -35,11 +35,11 @@ import pandas as pd
 import yaml
 
 from src.evaluate import FRAMES_PARQUET, KEY_COLS, METRICS_DIR, both_weightings
-from src.features import CONTEXT_FEATURES, FRAME_FEATURES, HISTORY_FEATURES, POSITION_FEATURES
+from src.features import CONTACT_FEATURES, CONTEXT_FEATURES, FRAME_FEATURES, HISTORY_FEATURES, POSITION_FEATURES
 from src.utils import environment, set_seeds
 
 FEATURE_GROUPS = {"frame": FRAME_FEATURES, "context": CONTEXT_FEATURES, "history": HISTORY_FEATURES,
-                  "position": POSITION_FEATURES}
+                  "position": POSITION_FEATURES, "contact": CONTACT_FEATURES}
 
 
 def feature_list(groups: list[str]) -> list[str]:
@@ -199,12 +199,11 @@ def train_rnn(ds: dict, cell: str, hp: dict, rc: dict, seed: int, features: list
     return model, info, history
 
 
-def run_rnn(cfg: dict, data: dict, features: list[str], info: dict, out_dir: Path,
-            resume: bool = False) -> dict[int, dict[str, np.ndarray]]:
+def setup_device(rc: dict) -> dict:
+    """Resolve rc["device"], make cuda deterministic, set the thread count. Returns what to record in run_info."""
     import torch
-    from src.dataset import RoundSequences, Scaler
 
-    rc = dict(cfg["rnn"])
+    info = {}
     if rc.get("device", "cpu") == "auto":
         rc["device"] = "cuda" if torch.cuda.is_available() else "cpu"
     if rc.get("device", "cpu") == "cuda":
@@ -217,6 +216,16 @@ def run_rnn(cfg: dict, data: dict, features: list[str], info: dict, out_dir: Pat
     info["device"] = rc.get("device", "cpu")
     torch.set_num_threads(rc.get("threads", 4))
     info["num_threads"] = torch.get_num_threads()
+    return info
+
+
+def run_rnn(cfg: dict, data: dict, features: list[str], info: dict, out_dir: Path,
+            resume: bool = False) -> dict[int, dict[str, np.ndarray]]:
+    import torch
+    from src.dataset import RoundSequences, Scaler
+
+    rc = dict(cfg["rnn"])
+    info.update(setup_device(rc))
     scaler = Scaler.fit(data["train"], features)            # training frames only
     info["scaler"] = scaler.to_dict()
     ds = {s: RoundSequences(data[s], scaler) for s in ("train", "val", "test")}

@@ -25,18 +25,21 @@ def test_all_done_leaves_nothing():
     assert pending_combos(COMBOS, NAMES, done) == []
 
 
-def test_hybrid_configs_route_exactly_the_position_features_to_memory():
+def test_hybrid_configs_route_exactly_the_movement_features_to_memory():
     from pathlib import Path
 
     import yaml
 
-    from src.features import POSITION_FEATURES
+    from src.features import CONTACT_FEATURES, POSITION_FEATURES
     from src.models.recurrent import HybridModel
     from src.train import build_model, feature_list
 
-    for name, memory_cell in (("hybrid", "gru"), ("hybrid_twin", "mlp")):
+    with_contact = POSITION_FEATURES + CONTACT_FEATURES
+    for name, memory_cell, expected in (("hybrid", "gru", POSITION_FEATURES), ("hybrid_twin", "mlp", POSITION_FEATURES),
+                                        ("hybrid_contact", "gru", with_contact),
+                                        ("hybrid_twin_contact", "mlp", with_contact)):
         cfg = yaml.safe_load(Path(f"configs/{name}.yaml").read_text())
         feats = feature_list(cfg["features"])
         m = build_model(cfg["cell"], {"hidden": 8, "layers": 1, "dropout": 0.0}, cfg["rnn"], feats)
         assert isinstance(m, HybridModel) and m.memory_cell == memory_cell
-        assert [feats[i] for i in m.memory_idx.tolist()] == POSITION_FEATURES
+        assert [feats[i] for i in m.memory_idx.tolist()] == expected

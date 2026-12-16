@@ -1,0 +1,190 @@
+{
+  "run": "cv_lgbm_position",
+  "params": {
+    "learning_rate": 0.03,
+    "num_leaves": 15,
+    "min_child_samples": 5000,
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 1
+  },
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "features": [
+    "t_round",
+    "clock_left",
+    "planted",
+    "site_a",
+    "site_b",
+    "bomb_carrier_alive",
+    "carrier_in_bombzone",
+    "smokes",
+    "fires",
+    "ct_alive",
+    "ct_hp",
+    "ct_armor",
+    "ct_helmets",
+    "ct_eq_val",
+    "ct_utility",
+    "t_alive",
+    "t_hp",
+    "t_armor",
+    "t_helmets",
+    "t_eq_val",
+    "t_utility",
+    "ct_defuse_kits",
+    "round_num",
+    "ct_score",
+    "t_score",
+    "second_half",
+    "overtime",
+    "ct_eq_start",
+    "t_eq_start",
+    "ct_dist_a_min",
+    "ct_dist_a_mean",
+    "ct_dist_b_min",
+    "ct_dist_b_mean",
+    "ct_near_a",
+    "ct_near_b",
+    "ct_spread",
+    "ct_speed",
+    "ct_spotted",
+    "t_dist_a_min",
+    "t_dist_a_mean",
+    "t_dist_b_min",
+    "t_dist_b_mean",
+    "t_near_a",
+    "t_near_b",
+    "t_spread",
+    "t_speed",
+    "t_spotted",
+    "bomb_dist_a",
+    "bomb_dist_b"
+  ],
+  "device": "cpu",
+  "per_fold": {
+    "0": {
+      "0": {
+        "best_iteration": 388,
+        "val_rw_logloss": 0.42143680583715415,
+        "seconds": 17.0
+      },
+      "1": {
+        "best_iteration": 585,
+        "val_rw_logloss": 0.41950493245996867,
+        "seconds": 28.1
+      },
+      "2": {
+        "best_iteration": 472,
+        "val_rw_logloss": 0.42116566757521984,
+        "seconds": 20.4
+      }
+    },
+    "1": {
+      "0": {
+        "best_iteration": 202,
+        "val_rw_logloss": 0.46542261570459204,
+        "seconds": 247.1
+      },
+      "1": {
+        "best_iteration": 208,
+        "val_rw_logloss": 0.46480405235573485,
+        "seconds": 60.0
+      },
+      "2": {
+        "best_iteration": 228,
+        "val_rw_logloss": 0.46447655097876156,
+        "seconds": 249.0
+      }
+    },
+    "2": {
+      "0": {
+        "best_iteration": 217,
+        "val_rw_logloss": 0.46620691158194016,
+        "seconds": 114.1
+      },
+      "1": {
+        "best_iteration": 243,
+        "val_rw_logloss": 0.46608080237402744,
+        "seconds": 165.2
+      },
+      "2": {
+        "best_iteration": 282,
+        "val_rw_logloss": 0.4651211021726539,
+        "seconds": 232.1
+      }
+    },
+    "3": {
+      "0": {
+        "best_iteration": 198,
+        "val_rw_logloss": 0.451839032061618,
+        "seconds": 4.0
+      },
+      "1": {
+        "best_iteration": 249,
+        "val_rw_logloss": 0.4511421379810095,
+        "seconds": 4.5
+      },
+      "2": {
+        "best_iteration": 197,
+        "val_rw_logloss": 0.4517719886278744,
+        "seconds": 4.3
+      }
+    },
+    "4": {
+      "0": {
+        "best_iteration": 290,
+        "val_rw_logloss": 0.4172897519097196,
+        "seconds": 6.0
+      },
+      "1": {
+        "best_iteration": 422,
+        "val_rw_logloss": 0.4176588502967812,
+        "seconds": 7.5
+      },
+      "2": {
+        "best_iteration": 448,
+        "val_rw_logloss": 0.4161494317373848,
+        "seconds": 7.5
+      }
+    }
+  },
+  "held_out": {
+    "per_frame": {
+      "logloss": 0.46489257916619553,
+      "brier": 0.1578478145181887,
+      "ece": 0.01846102867629818,
+      "accuracy": 0.745442531094627,
+      "auc": 0.8464997559007292
+    },
+    "round_weighted": {
+      "logloss": 0.4474308085176365,
+      "brier": 0.1508010113924074,
+      "ece": 0.028572757513335784,
+      "accuracy": 0.7614510758508028,
+      "auc": 0.8610586944304343
+    },
+    "n_frames": 1186459,
+    "n_rounds": 6142,
+    "n_matches": 232
+  },
+  "seconds_this_session": 1581.7,
+  "environment": {
+    "python": "3.13.11",
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpu_count": 10,
+    "packages": {
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "scikit-learn": "1.9.1",
+      "lightgbm": "4.7.0",
+      "torch": "2.15.0",
+      "pyarrow": "26.0.1"
+    },
+    "git_commit": "c082ce98fbbbadb570817d7ce80f519ea9d194dc",
+    "git_dirty": true
+  }
+}

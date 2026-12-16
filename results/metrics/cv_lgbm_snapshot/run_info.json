@@ -1,0 +1,170 @@
+{
+  "run": "cv_lgbm_snapshot",
+  "params": {
+    "learning_rate": 0.1,
+    "num_leaves": 15,
+    "min_child_samples": 1000,
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 1
+  },
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "features": [
+    "t_round",
+    "clock_left",
+    "planted",
+    "site_a",
+    "site_b",
+    "bomb_carrier_alive",
+    "carrier_in_bombzone",
+    "smokes",
+    "fires",
+    "ct_alive",
+    "ct_hp",
+    "ct_armor",
+    "ct_helmets",
+    "ct_eq_val",
+    "ct_utility",
+    "t_alive",
+    "t_hp",
+    "t_armor",
+    "t_helmets",
+    "t_eq_val",
+    "t_utility",
+    "ct_defuse_kits",
+    "round_num",
+    "ct_score",
+    "t_score",
+    "second_half",
+    "overtime",
+    "ct_eq_start",
+    "t_eq_start"
+  ],
+  "device": "cpu",
+  "per_fold": {
+    "0": {
+      "0": {
+        "best_iteration": 74,
+        "val_rw_logloss": 0.42706268140102105,
+        "seconds": 4.4
+      },
+      "1": {
+        "best_iteration": 85,
+        "val_rw_logloss": 0.42701635877365324,
+        "seconds": 4.7
+      },
+      "2": {
+        "best_iteration": 136,
+        "val_rw_logloss": 0.4278155184525922,
+        "seconds": 5.4
+      }
+    },
+    "1": {
+      "0": {
+        "best_iteration": 50,
+        "val_rw_logloss": 0.4687630152257133,
+        "seconds": 3.9
+      },
+      "1": {
+        "best_iteration": 51,
+        "val_rw_logloss": 0.4726006063302862,
+        "seconds": 3.6
+      },
+      "2": {
+        "best_iteration": 55,
+        "val_rw_logloss": 0.46960553928352616,
+        "seconds": 3.8
+      }
+    },
+    "2": {
+      "0": {
+        "best_iteration": 66,
+        "val_rw_logloss": 0.4716524540312188,
+        "seconds": 4.0
+      },
+      "1": {
+        "best_iteration": 49,
+        "val_rw_logloss": 0.47147812711772713,
+        "seconds": 3.6
+      },
+      "2": {
+        "best_iteration": 44,
+        "val_rw_logloss": 0.4718195329292776,
+        "seconds": 3.5
+      }
+    },
+    "3": {
+      "0": {
+        "best_iteration": 64,
+        "val_rw_logloss": 0.4546302158992027,
+        "seconds": 4.4
+      },
+      "1": {
+        "best_iteration": 58,
+        "val_rw_logloss": 0.45423610996762054,
+        "seconds": 3.8
+      },
+      "2": {
+        "best_iteration": 69,
+        "val_rw_logloss": 0.4549619727086028,
+        "seconds": 4.2
+      }
+    },
+    "4": {
+      "0": {
+        "best_iteration": 155,
+        "val_rw_logloss": 0.4235676645872143,
+        "seconds": 6.1
+      },
+      "1": {
+        "best_iteration": 140,
+        "val_rw_logloss": 0.4205158910712005,
+        "seconds": 5.5
+      },
+      "2": {
+        "best_iteration": 90,
+        "val_rw_logloss": 0.4238333071444358,
+        "seconds": 4.2
+      }
+    }
+  },
+  "held_out": {
+    "per_frame": {
+      "logloss": 0.4693324958603628,
+      "brier": 0.15893659286295495,
+      "ece": 0.015966382964934238,
+      "accuracy": 0.7440442526880405,
+      "auc": 0.844372843670099
+    },
+    "round_weighted": {
+      "logloss": 0.4519749959646103,
+      "brier": 0.15198781025674865,
+      "ece": 0.029101671338469352,
+      "accuracy": 0.7602096344717131,
+      "auc": 0.8591842102589248
+    },
+    "n_frames": 1186459,
+    "n_rounds": 6142,
+    "n_matches": 232
+  },
+  "seconds_this_session": 71.8,
+  "environment": {
+    "python": "3.13.11",
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpu_count": 10,
+    "packages": {
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "scikit-learn": "1.9.1",
+      "lightgbm": "4.7.0",
+      "torch": "2.15.0",
+      "pyarrow": "26.0.1"
+    },
+    "git_commit": "c082ce98fbbbadb570817d7ce80f519ea9d194dc",
+    "git_dirty": true
+  }
+}

@@ -1,0 +1,3 @@
+phase,model,ref,estimate,ci_lo,ci_hi,ci_below_zero,ci_above_zero,n_rounds,n_matches
+live,hybrid,hybrid_contact,0.0013834245727283312,-0.0006487761750875522,0.0033230374627328378,False,False,1505,57
+planted,hybrid,hybrid_contact,0.0005754681714428278,-0.002428244935189331,0.0037909714694888603,False,False,858,57

@@ -125,6 +125,9 @@ scripts/colab_train.sh start hybrid configs/hybrid.yaml configs/hybrid_twin.yaml
 scripts/colab_train.sh pull hybrid hybrid hybrid_twin && scripts/colab_train.sh stop hybrid
 # note: never load torch and lightgbm in one process (macOS libomp segfault, either order)
 
+# 5-fold cross-validation over train + val matches (one model per process; --device cuda on a GPU)
+python -m src.cv folds && python -m src.cv run --model mlp_position_grid && python -m src.cv compare
+
 # evaluate (test split by default; --split val)
 python -m src.evaluate --run <run_name>
 python -m src.evaluate --compare constant lgbm_snapshot   # paired bootstrap, time/phase tables, figures

@@ -1,0 +1,1 @@
+{"0": {"best_iteration": 66, "val_rw_logloss": 0.4716524540312188, "seconds": 4.0}, "1": {"best_iteration": 49, "val_rw_logloss": 0.47147812711772713, "seconds": 3.6}, "2": {"best_iteration": 44, "val_rw_logloss": 0.4718195329292776, "seconds": 3.5}}

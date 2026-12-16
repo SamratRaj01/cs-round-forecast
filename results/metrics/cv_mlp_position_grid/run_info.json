@@ -1,0 +1,202 @@
+{
+  "run": "cv_mlp_position_grid",
+  "params": {
+    "hidden": 64,
+    "layers": 1,
+    "dropout": 0.4
+  },
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "features": [
+    "t_round",
+    "clock_left",
+    "planted",
+    "site_a",
+    "site_b",
+    "bomb_carrier_alive",
+    "carrier_in_bombzone",
+    "smokes",
+    "fires",
+    "ct_alive",
+    "ct_hp",
+    "ct_armor",
+    "ct_helmets",
+    "ct_eq_val",
+    "ct_utility",
+    "t_alive",
+    "t_hp",
+    "t_armor",
+    "t_helmets",
+    "t_eq_val",
+    "t_utility",
+    "ct_defuse_kits",
+    "round_num",
+    "ct_score",
+    "t_score",
+    "second_half",
+    "overtime",
+    "ct_eq_start",
+    "t_eq_start",
+    "ct_dist_a_min",
+    "ct_dist_a_mean",
+    "ct_dist_b_min",
+    "ct_dist_b_mean",
+    "ct_near_a",
+    "ct_near_b",
+    "ct_spread",
+    "ct_speed",
+    "ct_spotted",
+    "t_dist_a_min",
+    "t_dist_a_mean",
+    "t_dist_b_min",
+    "t_dist_b_mean",
+    "t_near_a",
+    "t_near_b",
+    "t_spread",
+    "t_speed",
+    "t_spotted",
+    "bomb_dist_a",
+    "bomb_dist_b"
+  ],
+  "device": "cpu",
+  "per_fold": {
+    "0": {
+      "0": {
+        "best_epoch": 18,
+        "epochs_run": 28,
+        "val_rw_logloss": 0.4119571643730602,
+        "seconds": 21.4
+      },
+      "1": {
+        "best_epoch": 11,
+        "epochs_run": 21,
+        "val_rw_logloss": 0.41465853212098414,
+        "seconds": 15.8
+      },
+      "2": {
+        "best_epoch": 13,
+        "epochs_run": 23,
+        "val_rw_logloss": 0.4189996005595485,
+        "seconds": 16.8
+      }
+    },
+    "1": {
+      "0": {
+        "best_epoch": 21,
+        "epochs_run": 31,
+        "val_rw_logloss": 0.455413917300858,
+        "seconds": 22.9
+      },
+      "1": {
+        "best_epoch": 8,
+        "epochs_run": 18,
+        "val_rw_logloss": 0.456658765657887,
+        "seconds": 13.2
+      },
+      "2": {
+        "best_epoch": 15,
+        "epochs_run": 25,
+        "val_rw_logloss": 0.45650623176544286,
+        "seconds": 19.1
+      }
+    },
+    "2": {
+      "0": {
+        "best_epoch": 18,
+        "epochs_run": 28,
+        "val_rw_logloss": 0.45470582208314014,
+        "seconds": 21.8
+      },
+      "1": {
+        "best_epoch": 14,
+        "epochs_run": 24,
+        "val_rw_logloss": 0.456323261201512,
+        "seconds": 19.4
+      },
+      "2": {
+        "best_epoch": 6,
+        "epochs_run": 16,
+        "val_rw_logloss": 0.4588423981019091,
+        "seconds": 12.6
+      }
+    },
+    "3": {
+      "0": {
+        "best_epoch": 15,
+        "epochs_run": 25,
+        "val_rw_logloss": 0.4448851183847433,
+        "seconds": 21.5
+      },
+      "1": {
+        "best_epoch": 17,
+        "epochs_run": 27,
+        "val_rw_logloss": 0.4399031674611464,
+        "seconds": 22.5
+      },
+      "2": {
+        "best_epoch": 12,
+        "epochs_run": 22,
+        "val_rw_logloss": 0.44475809071421096,
+        "seconds": 17.1
+      }
+    },
+    "4": {
+      "0": {
+        "best_epoch": 24,
+        "epochs_run": 34,
+        "val_rw_logloss": 0.4120161689106883,
+        "seconds": 24.7
+      },
+      "1": {
+        "best_epoch": 19,
+        "epochs_run": 29,
+        "val_rw_logloss": 0.410957577927006,
+        "seconds": 21.1
+      },
+      "2": {
+        "best_epoch": 15,
+        "epochs_run": 25,
+        "val_rw_logloss": 0.41131618192039343,
+        "seconds": 17.7
+      }
+    }
+  },
+  "held_out": {
+    "per_frame": {
+      "logloss": 0.45981295356730784,
+      "brier": 0.15619724724583114,
+      "ece": 0.016387206708976414,
+      "accuracy": 0.7484995267430227,
+      "auc": 0.850168904750198
+    },
+    "round_weighted": {
+      "logloss": 0.43932062544512696,
+      "brier": 0.1479761690955762,
+      "ece": 0.007717793944302084,
+      "accuracy": 0.7672981652222585,
+      "auc": 0.8647257161816052
+    },
+    "n_frames": 1186459,
+    "n_rounds": 6142,
+    "n_matches": 232
+  },
+  "seconds_this_session": 294.8,
+  "environment": {
+    "python": "3.13.11",
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpu_count": 10,
+    "packages": {
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "scikit-learn": "1.9.1",
+      "lightgbm": "4.7.0",
+      "torch": "2.15.0",
+      "pyarrow": "26.0.1"
+    },
+    "git_commit": "c082ce98fbbbadb570817d7ce80f519ea9d194dc",
+    "git_dirty": true
+  }
+}

@@ -1,0 +1,25 @@
+split,group,model,ref,label,estimate,ci_lo,ci_hi
+test,Model family,gru,lgbm_snapshot,GRU − LightGBM snapshot,-0.006838609755455083,-0.011863080053300886,-0.0017270616817121065
+test,Model family,mlp_snapshot,lgbm_snapshot,FFNN snapshot − LightGBM snapshot,-0.006960251859902067,-0.012151450335545298,-0.0019151973684489558
+test,Model family,gru_position_grid,lgbm_position,GRU + pos − LightGBM + pos,-0.00954587616725694,-0.016034422075329798,-0.00313818796528448
+test,Memory,gru,mlp_snapshot,GRU − FFNN snapshot,0.00012164210444698398,-0.0015278442210119175,0.0018520830126461628
+test,Memory,lstm,mlp_snapshot,LSTM − FFNN snapshot,0.00012674904502907314,-0.0014575457396508048,0.0017756755934080796
+test,Memory,gru_position_grid,mlp_position_grid,GRU + pos − FFNN + pos,-0.001892131067678715,-0.0033907226307306345,-0.0003105053603269503
+test,Memory,lstm_position_grid,mlp_position_grid,LSTM + pos − FFNN + pos,-0.00023745156164423076,-0.0020035599917068796,0.0014974113545650036
+test,Memory,hybrid,hybrid_twin,Hybrid − Twin FFNN,-0.0015059617641210443,-0.003086761656386988,3.563109433283834e-05
+test,Memory,lgbm_history,lgbm_snapshot,LightGBM + history − LightGBM snapshot,-0.0009222568880059567,-0.0030943354627271853,0.0010865519551553088
+test,Features,lgbm_position,lgbm_snapshot,LightGBM + pos − LightGBM snapshot,-0.0036852211777471666,-0.007265207499664352,-0.00012367860987698879
+test,Features,mlp_position_grid,mlp_snapshot,FFNN + pos − FFNN snapshot,-0.004378714417423324,-0.008589300602903244,-0.00038400718396117893
+test,Features,gru_position_grid,gru,GRU + pos − GRU,-0.006392487589549023,-0.01063220097205274,-0.0024388540669392313
+val,Model family,gru,lgbm_snapshot,GRU − LightGBM snapshot,-0.007003685526251191,-0.013469459617609904,-0.0005975367220079694
+val,Model family,mlp_snapshot,lgbm_snapshot,FFNN snapshot − LightGBM snapshot,-0.005869923819352529,-0.012065973690568024,0.0005395127630799558
+val,Model family,gru_position_grid,lgbm_position,GRU + pos − LightGBM + pos,-0.005708404202796946,-0.013769915407978261,0.002213808424769544
+val,Memory,gru,mlp_snapshot,GRU − FFNN snapshot,-0.0011337617068986616,-0.0036161247954136612,0.00126815057054748
+val,Memory,lstm,mlp_snapshot,LSTM − FFNN snapshot,0.0002746410095728069,-0.0026009310046002584,0.0028383009138922646
+val,Memory,gru_position_grid,mlp_position_grid,GRU + pos − FFNN + pos,-0.0006048475502576367,-0.003234045568903722,0.002076934106220551
+val,Memory,lstm_position_grid,mlp_position_grid,LSTM + pos − FFNN + pos,-1.1660359367227091e-05,-0.0025142033099909895,0.002682571464728449
+val,Memory,hybrid,hybrid_twin,Hybrid − Twin FFNN,6.827254955887874e-05,-0.002139254084627544,0.0020448983750205253
+val,Memory,lgbm_history,lgbm_snapshot,LightGBM + history − LightGBM snapshot,8.544155417089527e-05,-0.002281554696563752,0.0024581073555246104
+val,Features,lgbm_position,lgbm_snapshot,LightGBM + pos − LightGBM snapshot,-0.005985589505333178,-0.010396442648599565,-0.0010752675352788813
+val,Features,mlp_position_grid,mlp_snapshot,FFNN + pos − FFNN snapshot,-0.005219222338519958,-0.00981965728490902,-0.0002580888728337629
+val,Features,gru_position_grid,gru,GRU + pos − GRU,-0.004690308181878933,-0.01076693090079661,0.0014472358004341385

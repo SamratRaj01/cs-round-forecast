@@ -166,10 +166,35 @@ Still deferred: buy-type cutoffs (per side, from the training-split economy hist
 ## 2026-12-09 — Model 4: hybrid (GRU over positions + feed-forward over the current frame)
 
 - **Architecture (user's choice: memory over positions only).** A GRU branch reads the 20 position features; a feed-forward branch reads the whole current frame (frame + context + position, 49 features). Their outputs are concatenated, then dropout and a linear head. Both branches share hidden / layers / dropout; each starts with Linear(→ 64) + ReLU, like Models 1–3. `src/models/recurrent.HybridModel`.
-- **The twin** (`hybrid_twin`) is the same network with the GRU swapped for feed-forward layers, so hybrid − twin isolates memory of movement with identical inputs (decision 8's logic). The twin has no memory (tested).
+- **The twin FFNN** (`hybrid_twin`) is the same network with the GRU swapped for feed-forward layers, so hybrid − twin FFNN isolates memory of movement with identical inputs (decision 8's logic). The twin FFNN has no memory (tested).
 - **Tuning (user's choice):** the same 18-config grid (hidden 64 / 128 / 256 × layers 1 / 2 × dropout 0 / 0.2 / 0.4), seed 0, then best × 5 seeds, same optimizer and early stopping. Same budget as E1 and E6.
-- **Judged against:** its twin (memory), `gru_position_grid` (0.4167 test; does the split architecture help?), and LightGBM + pos, especially late in the round where the MLP was weak (`findings.md` Step 7).
-- **Hardware (user's choice): Colab T4 GPU** via the `colab` CLI (`scripts/colab_train.sh`). The hybrid and the twin both train on the T4, so their comparison stays like-for-like. GPU and CPU runs are not bit-identical, so earlier CPU runs are compared on their saved predictions, not retrained. cuDNN is set to deterministic, with `CUBLAS_WORKSPACE_CONFIG=:4096:8`. Device and GPU name are saved in `run_info.json`.
+- **Judged against:** its twin FFNN (memory), `gru_position_grid` (0.4167 test; does the split architecture help?), and LightGBM + pos, especially late in the round where the MLP was weak (`findings.md` Step 7).
+- **Hardware (user's choice): Colab T4 GPU** via the `colab` CLI (`scripts/colab_train.sh`). The hybrid and the twin FFNN both train on the T4, so their comparison stays like-for-like. GPU and CPU runs are not bit-identical, so earlier CPU runs are compared on their saved predictions, not retrained. cuDNN is set to deterministic, with `CUBLAS_WORKSPACE_CONFIG=:4096:8`. Device and GPU name are saved in `run_info.json`.
 - **Grid-edge check for the hybrid (2026-12-09, user's choice).** Both grid winners sat at hidden 64, the grid's smallest value. `hybrid_small` / `hybrid_twin_small` run hidden 16 / 32 × layers 1 / 2 × dropout 0 / 0.2 / 0.4 (12 configs, then best × 5 seeds), same everything else, on the T4. They are an extra check reported next to the main runs: the main hybrid comparison stays the 18-config grid, so its tuning budget still matches the other models.
 - **E3, LSTM, two versions (2026-12-09, user's choice).** `lstm` (frame + context, vs. the E1 GRU) and `lstm_position_grid` (+ positions, vs. `gru_position_grid`), same 18-config grid and seeds as their GRU counterparts. They train on the Colab T4, while both GRUs ran on CPU. GPU and CPU agreed to about 1e-4 in the benchmark, far below the GRU-vs-MLP gaps, but this hardware difference is noted with the results.
 - **Colab uploads in 2 MB parts (2026-12-09).** A second T4 VM (other region) timed out even on 8 MB parts; 2 MB parts take ~12 s each (~12 min for the 115 MB bundle).
+
+## 2026-12-16 — Last experiment: contact features for the hybrid (written before training)
+
+- **Why (user's choice):** the hybrid ties GRU + pos. This checks whether it was short of information: positions describe each team separately, and nothing says where the teams are relative to each other or to the bomb.
+- **9 contact features**, current frame only, alive players only (`CONTACT_FEATURES` in `src/features.py`): closest CT–T distance; per side, mean distance to the nearest enemy, players within 1,000 units of an enemy, players facing their nearest enemy (horizontal angle ≤ 15°), and distance from the bomb to the side's closest player.
+  - Distances are 3D straight lines, so they ignore walls. They are capped at 5,000 units, which is also the value when a side has nobody alive (far = no contact; 0 would mean touching).
+  - `viewX` is the yaw in degrees, counter-clockwise from +x: on 855 gun kills from 5 training demos, the attacker's yaw is a median 0.6° from the direction to the victim.
+  - A missing bomb position carries the last known one forward, as for positions.
+- **Alternatives not picked:** weapon features (overlap with equipment value) and action flags such as defusing / blinded (rare).
+- **Runs:** `hybrid_contact` and `hybrid_twin_contact`: same split, 18-config grid, 5 seeds, optimizer and early stopping as `hybrid` / `hybrid_twin`, on a Colab T4. The memory branch reads position + contact (29 features), the feed-forward branch everything (58).
+- **Success rule, fixed now:** contact helps if the 95% paired-bootstrap CI of (`hybrid_contact` − `hybrid`) test round-weighted log loss lies entirely below 0. It counts as solid only if validation also improves. `hybrid_contact` − `hybrid_twin_contact` shows whether memory plays a part.
+- **Caveat:** the test split has been used for many comparisons by now, so a borderline result is weak evidence.
+- **Naming (2026-12-16, user's choice):** the hybrid's no-memory control is called the **twin FFNN** in all docs, the report, figures and the deck. Run names and configs keep `hybrid_twin*`, because saved results depend on them.
+
+## 2026-12-16 — 5-fold cross-validation of the six key models (written before training)
+
+- **Why (user's choice):** validation has only 27 matches, and the GRU + pos vs. MLP + pos gap shows on test but not on validation. CV scores every one of the 232 train + validation matches while held out.
+- **Models:** `lgbm_snapshot`, `mlp_snapshot`, `gru`, `lgbm_position`, `mlp_position_grid`, `gru_position_grid`. Not included: hybrid / twin FFNN and LSTM (same memory question), history features, the constant and the contact runs.
+- **Folds:** 5, by match, stratified by subset × CT-win-rate tercile (as in the main split), seed 0, the same for every model and seed (`data/processed/cv_folds.csv`). **The 57 test matches are never loaded into training or scoring.**
+- **Early stopping** uses ~10% of matches taken from the training folds, not the held-out fold. Scalers are fit on the remaining training matches only.
+- **Hyperparameters are frozen** at each model's grid winner (`configs/cv.yaml`); no new search. Those were picked on 27 of the 232 matches, so CV scores may be slightly optimistic for every model. The bomb-site centres come from the 205 original training matches, so a fold's held-out matches contributed to them; they use no round results.
+- **3 seeds (0, 1, 2)** per fold, averaged before scoring.
+- **Rules, fixed now:** a difference counts if the 95% paired match-bootstrap CI of round-weighted log loss on the held-out predictions excludes 0. Memory: GRU − MLP and GRU + pos − MLP + pos. Model family: MLP and GRU − LightGBM, with and without positions. Positions: each model with − without. The bootstrap does not capture that the folds' training sets overlap, so a CI that only just excludes 0 is weak evidence.
+- **Hardware:** the two GRUs on a Colab T4, the other four on the Mac CPU (GPU and CPU agreed to about 1e-4 before).
+- **Naming (2026-12-16, user's choice):** the report, its figures and the deck say **FFNN** instead of MLP. Run names, code and the earlier logs keep `mlp` / MLP; they mean the same model.

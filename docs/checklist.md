@@ -73,13 +73,15 @@ Tick items as they are finished. What happened in each step is in [`progress.md`
 - [ ] E4: round context as features vs. as `h_0`
 - [ ] E5: GRU without round context
 - [x] E6: player-position features (E1 architectures and full grid; retuning changed nothing; late GRU-vs-MLP gap is an MLP weakness; `findings.md` Steps 5–7)
-- [x] Model 4: hybrid (GRU over positions + feed-forward) and its twin, on a Colab T4 (`findings.md` Step 8; grid-edge check at hidden 16 / 32, Step 8b)
+- [x] Model 4: hybrid (GRU over positions + feed-forward) and its twin FFNN, on a Colab T4 (`findings.md` Step 8; grid-edge check at hidden 16 / 32, Step 8b)
+- [x] Contact features for the hybrid and its twin FFNN (no gain for the hybrid; `findings.md` Step 10)
+- [x] 5-fold cross-validation of the six key models (`findings.md` Step 11)
 - [ ] E7: repeat E1 on Mirage (optional)
 - [ ] E8: all maps with a map embedding (stretch)
 
 ## 6. Write-up
 
-- [ ] `p_t` plots for test rounds, including an upset and a save
-- [ ] Results tables and figures in `results/`
-- [ ] Report
+- [x] `p_t` plots for test rounds, including an upset and a save (`results/figures/report/case_rounds.png`)
+- [x] Results tables and figures in `results/` (`results/metrics/report/`, `results/figures/report/`)
+- [ ] Report (draft in `report/REPORT.md`, awaiting review)
 - [ ] Presentation

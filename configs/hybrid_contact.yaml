@@ -1,0 +1,24 @@
+# Model 4: hybrid.
+# With contact features (decisions.md 2026-12-16).
+# Memory branch over the 20 position + 9 contact features + feed-forward branch over the whole current frame
+# (decisions.md 2026-12-09). Same 18-config grid, seeds and early stopping as E1 / E6.
+run_name: hybrid_contact
+model: rnn
+cell: hybrid_gru
+features: [frame, context, position, contact]
+seeds: [0, 1, 2, 3, 4]
+rnn:
+  memory_features: [position, contact]   # what the memory branch sees
+  device: cuda          # trained on a Colab T4; hybrid and twin on the same hardware
+  proj: 64              # Linear(-> 64) + ReLU at the start of each branch
+  batch_size: 64        # rounds per batch, padded and masked
+  lr: 0.001
+  clip: 1.0
+  max_epochs: 100
+  patience: 10          # epochs without a val improvement
+  threads: 4
+  grid:
+    hidden: [64, 128, 256]
+    layers: [1, 2]
+    dropout: [0.0, 0.2, 0.4]
+  tune_seed: 0

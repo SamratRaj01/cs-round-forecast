@@ -6,13 +6,15 @@ Builds one table with a row per frame of every kept round:
     target    y            the round's result (1 = CT won), broadcast to every frame
     masks     phase        live / planted / round_end
               scored       phase != round_end; the only frames used in loss and metrics
-    features  FRAME_FEATURES, CONTEXT_FEATURES, HISTORY_FEATURES, POSITION_FEATURES (lists below)
+    features  FRAME_FEATURES, CONTEXT_FEATURES, HISTORY_FEATURES, POSITION_FEATURES,
+              CONTACT_FEATURES (lists below)
 
 Models pick feature groups:
     Model 1 (snapshot)          FRAME_FEATURES + CONTEXT_FEATURES
     Model 2 (snapshot+history)  + HISTORY_FEATURES
     Model 3 (GRU / LSTM)        FRAME_FEATURES + CONTEXT_FEATURES, as a sequence
     E6 (any model)              + POSITION_FEATURES (current frame only, like FRAME_FEATURES)
+    hybrid_contact (and twin)   + POSITION_FEATURES + CONTACT_FEATURES (current frame only)
 
 Position features need the bomb-site centres, which are the median plant positions
 of the TRAINING split only (cached in data/processed/sites_<map>.json).
@@ -72,7 +74,17 @@ POSITION_STATS = ("dist_a_min", "dist_a_mean", "dist_b_min", "dist_b_mean",   # 
 POSITION_FEATURES = [*[f"{side}_{stat}" for side in ("ct", "t") for stat in POSITION_STATS],
                      "bomb_dist_a", "bomb_dist_b"]
 NEAR_SITE_RADIUS = 1000.0   # decisions.md 2026-12-03: ~2.3 CT near A, ~1.5 near B at 25-30 s on Inferno
-ALL_FEATURES = FRAME_FEATURES + CONTEXT_FEATURES + HISTORY_FEATURES + POSITION_FEATURES
+CONTACT_FEATURES = [        # the teams relative to each other and to the bomb (decisions.md 2026-12-16)
+    "enemy_dist_min",                           # closest CT-T pair, 3D, through walls
+    "ct_enemy_dist_mean", "t_enemy_dist_mean",  # mean distance to the nearest enemy
+    "ct_near_enemy", "t_near_enemy",            # players within NEAR_ENEMY_RADIUS of an enemy
+    "ct_facing", "t_facing",                    # players looking within FACING_DEG of their nearest enemy
+    "ct_bomb_dist", "t_bomb_dist",              # closest player to the bomb
+]
+NEAR_ENEMY_RADIUS = 1000.0
+FACING_DEG = 15.0           # horizontal angle only
+MAX_DIST = 5000.0           # cap for contact distances; also the value when a side has nobody alive
+ALL_FEATURES = FRAME_FEATURES + CONTEXT_FEATURES + HISTORY_FEATURES + POSITION_FEATURES + CONTACT_FEATURES
 
 
 def _team_stats(team: dict) -> tuple:
@@ -106,6 +118,31 @@ def _team_positions(team: dict, a: np.ndarray, b: np.ndarray) -> dict[str, float
             "spread": np.linalg.norm(pos - pos.mean(axis=0), axis=1).mean(),
             "speed": float(np.mean(speed)),
             "spotted": sum(bool(p.get("spotters")) for p in alive)}   # spotters lists enemies only (schema.md)
+
+
+def _contact(frame: dict, bomb: np.ndarray | None) -> dict[str, float]:
+    """CONTACT_FEATURES of one frame, over alive players. `bomb` is its last known position."""
+    out = {name: MAX_DIST if "dist" in name else 0.0 for name in CONTACT_FEATURES}
+    pos, yaw = {}, {}
+    for side in ("ct", "t"):
+        alive = [p for p in frame[side]["players"] or [] if p["isAlive"]]
+        pos[side] = np.array([[p["x"], p["y"], p["z"]] for p in alive], dtype=np.float64).reshape(-1, 3)
+        yaw[side] = np.array([p["viewX"] for p in alive], dtype=np.float64)
+        if bomb is not None and alive:
+            out[f"{side}_bomb_dist"] = min(np.linalg.norm(pos[side] - bomb, axis=1).min(), MAX_DIST)
+    if not len(pos["ct"]) or not len(pos["t"]):
+        return out
+    dist = np.linalg.norm(pos["ct"][:, None] - pos["t"][None], axis=2)      # CT x T
+    out["enemy_dist_min"] = min(dist.min(), MAX_DIST)
+    for side, enemy, d in (("ct", "t", dist), ("t", "ct", dist.T)):
+        nearest = d.min(axis=1)
+        to_enemy = pos[enemy][d.argmin(axis=1)] - pos[side]
+        bearing = np.degrees(np.arctan2(to_enemy[:, 1], to_enemy[:, 0]))
+        off = np.abs((yaw[side] - bearing + 180) % 360 - 180)               # viewX is yaw, CCW from +x
+        out[f"{side}_enemy_dist_mean"] = np.minimum(nearest, MAX_DIST).mean()
+        out[f"{side}_near_enemy"] = (nearest < NEAR_ENEMY_RADIUS).sum()
+        out[f"{side}_facing"] = (off <= FACING_DEG).sum()
+    return out
 
 
 def _count_upto(event_ticks: np.ndarray, ticks: np.ndarray) -> np.ndarray:
@@ -176,6 +213,15 @@ def round_features(rnd: dict, tick_rate: float, sites: dict | None = None) -> di
                 xyz = np.array([bomb["x"], bomb["y"], bomb["z"]], dtype=np.float64)
                 bomb_a, bomb_b = np.linalg.norm(xyz - a), np.linalg.norm(xyz - b)
             out["bomb_dist_a"][j], out["bomb_dist_b"][j] = bomb_a, bomb_b
+
+    # --- contact (current frame only; no site centres needed)
+    bomb_pos = None
+    for j, f in enumerate(frames):
+        bomb = f.get("bomb")
+        if bomb and bomb.get("x") is not None:
+            bomb_pos = np.array([bomb["x"], bomb["y"], bomb["z"]], dtype=np.float64)
+        for name, v in _contact(f, bomb_pos).items():
+            out[name][j] = v
 
     # --- round context (known at the first frame)
     num = rnd["roundNum"]
@@ -304,7 +350,8 @@ def report(frames: pd.DataFrame) -> None:
     print(f"\nfeature ranges on TRAIN scored frames ({len(train):,}):")
     desc = train[ALL_FEATURES].describe(percentiles=[0.5]).T[["min", "50%", "max", "mean"]]
     desc["group"] = (["frame"] * len(FRAME_FEATURES) + ["context"] * len(CONTEXT_FEATURES)
-                     + ["history"] * len(HISTORY_FEATURES) + ["position"] * len(POSITION_FEATURES))
+                     + ["history"] * len(HISTORY_FEATURES) + ["position"] * len(POSITION_FEATURES)
+                     + ["contact"] * len(CONTACT_FEATURES))
     print(desc.round(2).to_string())
 
 
@@ -330,6 +377,7 @@ def main() -> None:
         "rounds": int(frames.round_key.nunique()), "matches": int(frames.matchId.nunique()),
         "frame_features": FRAME_FEATURES, "context_features": CONTEXT_FEATURES,
         "history_features": HISTORY_FEATURES, "position_features": POSITION_FEATURES,
+        "contact_features": CONTACT_FEATURES,
         "sites": sites,
     }, indent=2))
     pd.set_option("display.width", 200)

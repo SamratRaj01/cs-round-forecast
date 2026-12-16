@@ -1,0 +1,1 @@
+{"0": {"best_epoch": 19, "epochs_run": 29, "val_rw_logloss": 0.46276283388217376, "seconds": 79.5}, "1": {"best_epoch": 20, "epochs_run": 30, "val_rw_logloss": 0.4591607348845545, "seconds": 80.4}, "2": {"best_epoch": 15, "epochs_run": 25, "val_rw_logloss": 0.45851356157798767, "seconds": 67.1}}

@@ -1,0 +1,182 @@
+{
+  "run": "cv_gru",
+  "params": {
+    "hidden": 256,
+    "layers": 1,
+    "dropout": 0.2
+  },
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "features": [
+    "t_round",
+    "clock_left",
+    "planted",
+    "site_a",
+    "site_b",
+    "bomb_carrier_alive",
+    "carrier_in_bombzone",
+    "smokes",
+    "fires",
+    "ct_alive",
+    "ct_hp",
+    "ct_armor",
+    "ct_helmets",
+    "ct_eq_val",
+    "ct_utility",
+    "t_alive",
+    "t_hp",
+    "t_armor",
+    "t_helmets",
+    "t_eq_val",
+    "t_utility",
+    "ct_defuse_kits",
+    "round_num",
+    "ct_score",
+    "t_score",
+    "second_half",
+    "overtime",
+    "ct_eq_start",
+    "t_eq_start"
+  ],
+  "device": "cuda",
+  "per_fold": {
+    "0": {
+      "0": {
+        "best_epoch": 18,
+        "epochs_run": 28,
+        "val_rw_logloss": 0.41277163253608806,
+        "seconds": 71.5
+      },
+      "1": {
+        "best_epoch": 9,
+        "epochs_run": 19,
+        "val_rw_logloss": 0.41328911858002276,
+        "seconds": 49.0
+      },
+      "2": {
+        "best_epoch": 14,
+        "epochs_run": 24,
+        "val_rw_logloss": 0.4134167015027212,
+        "seconds": 63.0
+      }
+    },
+    "1": {
+      "0": {
+        "best_epoch": 19,
+        "epochs_run": 29,
+        "val_rw_logloss": 0.46276283388217376,
+        "seconds": 79.5
+      },
+      "1": {
+        "best_epoch": 20,
+        "epochs_run": 30,
+        "val_rw_logloss": 0.4591607348845545,
+        "seconds": 80.4
+      },
+      "2": {
+        "best_epoch": 15,
+        "epochs_run": 25,
+        "val_rw_logloss": 0.45851356157798767,
+        "seconds": 67.1
+      }
+    },
+    "2": {
+      "0": {
+        "best_epoch": 7,
+        "epochs_run": 17,
+        "val_rw_logloss": 0.4650655683255152,
+        "seconds": 45.8
+      },
+      "1": {
+        "best_epoch": 15,
+        "epochs_run": 25,
+        "val_rw_logloss": 0.4616661417878109,
+        "seconds": 68.5
+      },
+      "2": {
+        "best_epoch": 8,
+        "epochs_run": 18,
+        "val_rw_logloss": 0.46607072850329667,
+        "seconds": 52.1
+      }
+    },
+    "3": {
+      "0": {
+        "best_epoch": 15,
+        "epochs_run": 25,
+        "val_rw_logloss": 0.44288735599533197,
+        "seconds": 69.4
+      },
+      "1": {
+        "best_epoch": 17,
+        "epochs_run": 27,
+        "val_rw_logloss": 0.44306788629420374,
+        "seconds": 46.9
+      },
+      "2": {
+        "best_epoch": 17,
+        "epochs_run": 27,
+        "val_rw_logloss": 0.4464002360421991,
+        "seconds": 46.4
+      }
+    },
+    "4": {
+      "0": {
+        "best_epoch": 4,
+        "epochs_run": 14,
+        "val_rw_logloss": 0.41540305669484956,
+        "seconds": 23.8
+      },
+      "1": {
+        "best_epoch": 19,
+        "epochs_run": 29,
+        "val_rw_logloss": 0.4171973754200701,
+        "seconds": 49.0
+      },
+      "2": {
+        "best_epoch": 15,
+        "epochs_run": 25,
+        "val_rw_logloss": 0.41231602803447237,
+        "seconds": 42.2
+      }
+    }
+  },
+  "held_out": {
+    "per_frame": {
+      "logloss": 0.46636840536617824,
+      "brier": 0.1580655679480565,
+      "ece": 0.01749188911176199,
+      "accuracy": 0.7453472897082831,
+      "auc": 0.847151733021856
+    },
+    "round_weighted": {
+      "logloss": 0.4455416180310866,
+      "brier": 0.14974079481934732,
+      "ece": 0.008256917512184757,
+      "accuracy": 0.7645514699560748,
+      "auc": 0.8620187097213676
+    },
+    "n_frames": 1186459,
+    "n_rounds": 6142,
+    "n_matches": 232
+  },
+  "seconds_this_session": 881.5,
+  "environment": {
+    "python": "3.13.18",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "cpu_count": 2,
+    "packages": {
+      "numpy": "2.4.6",
+      "pandas": "2.2.3",
+      "scikit-learn": "1.6.1",
+      "lightgbm": "4.6.0",
+      "torch": "2.14.1+cu130",
+      "pyarrow": "23.0.1"
+    },
+    "git_commit": "c082ce98fbbbadb570817d7ce80f519ea9d194dc+dirty",
+    "git_dirty": false
+  }
+}

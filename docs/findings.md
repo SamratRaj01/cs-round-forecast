@@ -228,7 +228,7 @@ On test, E6 looks like H2 confirmed. Validation shows no trace of it.
 - H2's predicted pattern (a larger gap late in the round and after the plant) appears only against the MLP, and only on test.
 - The cleaner control for the late round is LightGBM, and against it the gap disappears.
 - The full grid (Step 7, planned) can still change this if retuning moves the MLP or the GRU.
-- Any hybrid model must be judged against the best memoryless model, LightGBM, as well as against its feed-forward twin.
+- Any hybrid model must be judged against the best memoryless model, LightGBM, as well as against its twin FFNN.
 
 ## Step 6b: sanity checks (overfitting and accuracy)
 
@@ -324,32 +324,34 @@ These are almost exactly the Step 5 numbers (GRU − MLP was −0.0018 on test a
 
 - On Inferno, learned memory adds at most about 0.002 log loss over a feed-forward network given the same inputs, and only on test.
 - Positions, and a neural model instead of trees, are what improve the predictions.
-- **The bar for the hybrid model:** the GRU + pos grid run is the model to beat (0.4167 test, 0.4099 validation). A hybrid has to beat it and its own feed-forward twin, and should be checked against LightGBM + pos late in the round, where the MLP was weak.
+- **The bar for the hybrid model:** the GRU + pos grid run is the model to beat (0.4167 test, 0.4099 validation). A hybrid has to beat it and its own twin FFNN, and should be checked against LightGBM + pos late in the round, where the MLP was weak.
 
 ## Step 8: hybrid model (GRU over positions + feed-forward over the current frame)
 
-**Why we ran it:** Steps 5–7 left a small, test-only memory gain with positions. If memory helps through movement, a GRU that reads only the position features, next to a feed-forward branch that sees the whole current frame, should beat its feed-forward twin and the plain GRU + pos.
+*Naming (2026-12-16):* the hybrid's no-memory control is called the **twin FFNN** throughout: the same network with the GRU swapped for feed-forward layers. Its run names still start with `hybrid_twin`.
 
-**Expectation:** hybrid < twin, and hybrid ≤ GRU + pos (0.4167 test).
+**Why we ran it:** Steps 5–7 left a small, test-only memory gain with positions. If memory helps through movement, a GRU that reads only the position features, next to a feed-forward branch that sees the whole current frame, should beat its twin FFNN and the plain GRU + pos.
 
-**Setup:** `configs/hybrid.yaml`, `configs/hybrid_twin.yaml`; same 18-config grid and 5 seeds as E1 / E6; both trained on a Colab T4 (decisions.md 2026-12-09). Grid winners: hybrid 64 × 2 × 0.4, twin 64 × 2 × 0.2; the 18 configs span 0.4126–0.4152 (hybrid) and 0.4122–0.4146 (twin) on validation.
+**Expectation:** hybrid < twin FFNN, and hybrid ≤ GRU + pos (0.4167 test).
+
+**Setup:** `configs/hybrid.yaml`, `configs/hybrid_twin.yaml`; same 18-config grid and 5 seeds as E1 / E6; both trained on a Colab T4 (decisions.md 2026-12-09). Grid winners: hybrid 64 × 2 × 0.4, twin FFNN 64 × 2 × 0.2; the 18 configs span 0.4126–0.4152 (hybrid) and 0.4122–0.4146 (twin FFNN) on validation.
 
 **Result (round-weighted log loss, 5-seed means):**
 
 | Model | Test | Validation |
 |---|---|---|
 | Hybrid | 0.4168 [0.4012, 0.4310] | 0.4102 |
-| Twin (no memory) | 0.4184 | 0.4101 |
+| Twin FFNN (no memory) | 0.4184 | 0.4101 |
 | GRU + pos (grid) | 0.4167 | 0.4099 |
 | LightGBM + pos | 0.4262 | 0.4157 |
 
 | Paired difference | Test | Validation |
 |---|---|---|
-| Hybrid − twin (memory of movement) | −0.0015 [−0.0031, +0.0000] | +0.0001 [−0.0020, +0.0021] |
+| Hybrid − twin FFNN (memory of movement) | −0.0015 [−0.0031, +0.0000] | +0.0001 [−0.0020, +0.0021] |
 | Hybrid − GRU + pos | +0.0001 [−0.0014, +0.0018] | +0.0003 [−0.0024, +0.0026] |
 | Hybrid − LightGBM + pos | **−0.0094 [−0.0160, −0.0027]** | −0.0055 [−0.0138, +0.0023] |
 
-**Per bucket (test):** the twin is worse than the hybrid at 100 s (+0.003 [+0.000, +0.006]) and post-plant (+0.003 [+0.000, +0.006]); on validation no group excludes 0. At 140 s+ the hybrid is **worse than GRU + pos** (GRU + pos − hybrid −0.036 [−0.072, −0.011], 100 rounds) and level with LightGBM + pos.
+**Per bucket (test):** the twin FFNN is worse than the hybrid at 100 s (+0.003 [+0.000, +0.006]) and post-plant (+0.003 [+0.000, +0.006]); on validation no group excludes 0. At 140 s+ the hybrid is **worse than GRU + pos** (GRU + pos − hybrid −0.036 [−0.072, −0.011], 100 rounds) and level with LightGBM + pos.
 
 **Reading:**
 
@@ -367,12 +369,12 @@ Both hybrid winners sat at hidden 64, the grid's smallest, so `hybrid_small` and
 |---|---|---|
 | Hybrid (main grid) | 0.4168 | 0.4102 |
 | Hybrid, hidden 16 / 32 | 0.4186 | 0.4100 |
-| Twin (main grid) | 0.4184 | 0.4101 |
-| Twin, hidden 16 / 32 | 0.4179 | 0.4103 |
+| Twin FFNN (main grid) | 0.4184 | 0.4101 |
+| Twin FFNN, hidden 16 / 32 | 0.4179 | 0.4103 |
 
 - On validation, where models are selected, the smaller networks are level (all within 0.0003).
-- On test the small hybrid is worse than the main one (−0.0018 [−0.0034, −0.0002] for main − small), and small hybrid − small twin is +0.0007 [−0.0005, +0.0018].
-- **Reading:** the grid is flat below 64 as well. Test differences of ~0.002 come and go between equally good validation picks, which is the size of the hybrid − twin "gain" in Step 8. The main runs stand.
+- On test the small hybrid is worse than the main one (−0.0018 [−0.0034, −0.0002] for main − small), and small hybrid − small twin FFNN is +0.0007 [−0.0005, +0.0018].
+- **Reading:** the grid is flat below 64 as well. Test differences of ~0.002 come and go between equally good validation picks, which is the size of the hybrid − twin FFNN "gain" in Step 8. The main runs stand.
 
 ## Step 9: E3, GRU vs. LSTM
 
@@ -404,3 +406,89 @@ Both hybrid winners sat at hidden 64, the grid's smallest, so `hybrid_small` and
 - The neural models' edge over LightGBM holds for the LSTM too.
 
 **Conclusion after Step 9:** on Inferno, with round context and the current frame as input, memory (GRU, LSTM, or a GRU over positions) adds nothing that replicates. The gains come from positions and from the neural model family.
+
+## Step 10: contact features for the hybrid
+
+**Why we ran it:** the hybrid only tied GRU + pos (Step 8). This checks whether it was short of information: the position features describe each team separately, not the teams relative to each other.
+
+**Expectation (rule fixed before training, decisions.md 2026-12-16):** contact helps if the test CI of (hybrid + contact − hybrid) lies entirely below 0, and is solid only if validation also improves. A small gain or none was expected.
+
+**Setup:** 9 current-frame features: distances between the teams, players near or facing an enemy, and each side's distance to the bomb. `hybrid_contact` and `hybrid_twin_contact`, same 18-config grid and 5 seeds, Colab T4. Winners: hybrid 256 × 2 × 0.0, twin FFNN 64 × 2 × 0.2.
+
+| Model | Test | Validation |
+|---|---|---|
+| Hybrid + contact | 0.4171 | 0.4082 |
+| Twin FFNN + contact (no memory) | **0.4162** | 0.4083 |
+| Hybrid | 0.4168 | 0.4102 |
+| Twin FFNN (no memory) | 0.4184 | 0.4101 |
+| GRU + pos (grid) | 0.4167 | 0.4099 |
+| LightGBM + pos | 0.4262 | 0.4157 |
+
+| Paired difference | Test | Validation |
+|---|---|---|
+| **Hybrid + contact − hybrid (the fixed rule)** | +0.0003 [−0.0014, +0.0020] | −0.0020 [−0.0044, +0.0004] |
+| Twin FFNN + contact − twin FFNN | **−0.0022 [−0.0037, −0.0006]** | **−0.0019 [−0.0038, −0.0002]** |
+| Hybrid + contact − twin FFNN + contact (memory) | +0.0009 [−0.0004, +0.0023] | −0.0000 [−0.0018, +0.0018] |
+| Twin FFNN + contact − GRU + pos | −0.0005 [−0.0022, +0.0010] | −0.0017 [−0.0048, +0.0010] |
+
+**Where the twin FFNN gains (test):** mostly after the plant, −0.0059 [−0.0097, −0.0024]; validation points the same way but includes 0 (−0.0017 [−0.0060, +0.0027]).
+
+**Reading:**
+
+- **The fixed rule is not met.** Contact features do not improve the hybrid on test. Its validation gain does not carry over.
+- **They do help the model without memory,** by about 0.002 on both test and validation. This was a secondary comparison and the gain is small, about the size of the differences that came and went in Step 8b, so it is suggestive rather than settled.
+- **The memory gap disappears.** The earlier hybrid edge over its twin FFNN (−0.0015 on test) is now +0.0009, in the twin FFNN's favour, with a CI that includes 0. One possible explanation is that the GRU was partly making up for information missing from the current frame; this experiment does not prove it.
+- The twin FFNN + contact has the lowest test loss of any model so far, but it is not measurably better than GRU + pos or the hybrid.
+
+**Conclusion after Step 10:** richer information about the current moment helps a little at most, and memory still adds nothing that replicates.
+
+## Step 11: 5-fold cross-validation of the six key models
+
+**Why we ran it:** validation has only 27 matches, and the GRU + pos vs. MLP + pos gap appeared on test but not on validation. CV scores all 232 train + validation matches while held out.
+
+**Setup (fixed before training, decisions.md 2026-12-16):** 5 folds by match, the same for every model; test matches excluded; frozen hyperparameters; early stopping on ~10% of the training-fold matches; 3 seeds averaged. GRUs on a Colab T4, the rest on the Mac CPU. 6,142 held-out rounds.
+
+| Model | CV round-weighted log loss | Accuracy | Test (for reference) |
+|---|---|---|---|
+| LightGBM | 0.4520 [0.4449, 0.4591] | 76.0% | 0.4299 |
+| MLP | 0.4445 [0.4373, 0.4515] | 76.6% | 0.4230 |
+| GRU | 0.4455 [0.4384, 0.4528] | 76.5% | 0.4231 |
+| LightGBM + pos | 0.4474 [0.4406, 0.4544] | 76.2% | 0.4262 |
+| **MLP + pos** | **0.4393 [0.4324, 0.4463]** | 76.7% | 0.4186 |
+| GRU + pos | 0.4407 [0.4335, 0.4478] | 76.6% | 0.4167 |
+
+| Question | Paired difference | CV | Folds below 0 |
+|---|---|---|---|
+| Memory | GRU − MLP | +0.0011 [−0.0001, +0.0022] | 1 of 5 |
+| Memory | **GRU + pos − MLP + pos** | **+0.0014 [+0.0005, +0.0023]** | 1 of 5 |
+| Model family | MLP − LightGBM | **−0.0075 [−0.0102, −0.0047]** | 5 of 5 |
+| Model family | GRU − LightGBM | **−0.0064 [−0.0094, −0.0035]** | 5 of 5 |
+| Model family | MLP + pos − LightGBM + pos | **−0.0081 [−0.0109, −0.0052]** | 5 of 5 |
+| Model family | GRU + pos − LightGBM + pos | **−0.0068 [−0.0097, −0.0038]** | 5 of 5 |
+| Positions | LightGBM | **−0.0045 [−0.0060, −0.0031]** | 5 of 5 |
+| Positions | MLP | **−0.0052 [−0.0068, −0.0035]** | 5 of 5 |
+| Positions | GRU | **−0.0049 [−0.0068, −0.0030]** | 5 of 5 |
+
+**Reading:**
+
+- **Memory does not help.** The test-only edge of GRU + pos (−0.0019) reverses: in CV the GRU is slightly worse. The size is tiny, and the bootstrap ignores that the folds share training data, so the safe claim is "no benefit", not "memory hurts".
+- **Neural models beat LightGBM and positions help every model,** in all five folds.
+- **CV scores are about 0.02 worse than test for every model.** The gap is the same size for all six, which fits slightly easier test matches (Step 6b found the neural models scoring worse on their own training matches than on test). Each CV model also trains on somewhat fewer matches. Compare models within a column, not across columns.
+
+**Conclusion after Step 11:** the three main claims (model family helps, positions help, memory does not) hold on 232 further matches. MLP + pos is the model to prefer: best in CV, level with GRU + pos on test, simpler and cheaper.
+
+### Step 11b: the late-round exception (exploratory)
+
+GRU + pos − MLP + pos by seconds into the round. Looked at after Step 11, with no rule fixed beforehand:
+
+| Seconds | CV | Test |
+|---|---|---|
+| 0–80 | +0.0015 to +0.0032 per bucket, all CIs above 0 | −0.0007 to +0.0019 |
+| 80–100 | −0.0001 [−0.0024, +0.0021] | −0.0027 [−0.0065, +0.0008] |
+| 100–120 | −0.0013 [−0.0042, +0.0014] | **−0.0093 [−0.0149, −0.0034]** |
+| 120–140 | **−0.0082 [−0.0138, −0.0029]** | **−0.0113 [−0.0196, −0.0037]** |
+| 140+ | **−0.0141 [−0.0256, −0.0034]** | **−0.0429 [−0.0841, −0.0145]** |
+
+- **After 120 s the GRU beats the MLP on both CV and test.** At 120–140 s it also beats LightGBM + pos on both (CV −0.0077 [−0.0143, −0.0010], test −0.0120 [−0.0215, −0.0026]), so that bucket is not only an MLP weakness, as Steps 6 and 9 read it. At 140 s+ it is level with LightGBM + pos.
+- Only about 21% of rounds last past 120 s (1,276 of 6,142 in CV), and the GRU is slightly worse before 80 s, so overall it does not win.
+- The two models differ in size as well (GRU 128 hidden, 77,825 parameters; MLP 64 hidden, 7,425), so this is not clean proof that memory is the cause.

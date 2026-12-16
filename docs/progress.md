@@ -2,10 +2,11 @@
 
 ## Current status
 
-- **Stage:** C (models). E1, E2, E6 complete; hybrid model (Model 4) with a grid-edge check, and E3 (LSTM, with and without positions) trained and evaluated (`findings.md` Steps 8–9). Not yet committed (user's choice).
+- **Stage:** write-up (experiments stopped 2026-12-10, user's choice). Stage C (models) complete: E1, E2, E6 complete; hybrid model (Model 4) with a grid-edge check, and E3 (LSTM, with and without positions) trained and evaluated (`findings.md` Steps 8–9). Committed and pushed (`c082ce9`).
 - **Done:** schema, EDA, load / clean / split / features (incl. positions), evaluation (incl. per-bucket paired CIs), Models 0–4 incl. LSTM (3b), E3, E6 (E1 architectures and full grid), Colab GPU workflow (`scripts/colab_train.sh`), findings doc / page / EDA deck, 59 unit tests
-- **Waiting on:** commit of the hybrid code and results
-- **Next step:** to decide: E5 (GRU without round context), E4, or the write-up (`p_t` plots, report)
+- **Waiting on:** nothing
+- **Last experiment (2026-12-16):** contact features for the hybrid; no gain for the hybrid, small gain for its no-memory twin FFNN (`findings.md` Step 10).
+- **Next step:** decide whether Step 10 goes into the report; user review of the report draft (`report/REPORT.md`), then the presentation. E4, E5, E7 left as future work.
 
 ## Open questions
 
@@ -20,6 +21,32 @@ Settled questions, with dates (details in `decisions.md`):
 
 ## Log
 
+### 2026-12-16: 5-fold cross-validation of the six key models
+
+- `src/cv.py`, `configs/cv.yaml`, `tests/test_cv.py` (3 tests, 66 pass); `setup_device` split out of `run_rnn`. 232 train + val matches, same folds for all, frozen settings, 3 seeds. Results in `results/metrics/cv/`.
+- GRU + pos - MLP + pos: **+0.0014 [+0.0005, +0.0023]** in CV, so the test-only memory edge (-0.0019) does not hold. Neural models beat LightGBM by 0.006-0.008 and positions help by about 0.005, in 5 of 5 folds each. `findings.md` Step 11.
+- The first Colab attempt failed when the Mac slept (lid closed) mid-upload; `push` now retries 6 times with a 20 s pause. The GRUs took ~15 min side by side on the T4. VM stopped.
+- Late rounds (exploratory, Step 11b): GRU + pos beats MLP + pos after 120 s on CV and test (`late_rounds.csv`, `late_rounds.png` in the report folders).
+- Both added to `report/REPORT.md` (§7, §9 Figure 3, §10, §11; final recommendation MLP + pos) and to the deck (new slides 7 and 8; 11 slides).
+
+### 2026-12-16: error analysis in the report
+
+- `miss_table` / `plot_misses` in `src/report_figures.py` (`results/metrics/report/misses.csv`, `results/figures/report/misses.png`). GRU + pos calls the wrong winner for 22% of test play: 75% of wrong calls come with equal players alive, 59% in the first 40 s; rounds won by the poorer team are 15% of rounds and 28% of the loss.
+- `report/REPORT.md`: added to §9 as Figure 3 (case studies are now Figure 4); error-driven features added to §11 as first priority.
+
+### 2026-12-16: contact features for the hybrid (last experiment)
+
+- 9 contact features added (`CONTACT_FEATURES` in `src/features.py`, group `contact`); parquet rebuilt, all earlier columns bit-identical (old copy: `frames_inferno_e6.parquet`). 4 new tests, 63 pass.
+- `hybrid_contact` and `hybrid_twin_contact` trained side by side on a Colab T4 (23 and 18 min). A background status call hung for 32 min after training had finished, so the VM stayed up longer than needed; results pulled by hand, session stopped.
+- Test: hybrid + contact 0.4171 vs hybrid 0.4168, +0.0003 [-0.0014, +0.0020]: **the rule fixed in advance is not met**. Twin FFNN + contact 0.4162 vs twin FFNN 0.4184, -0.0022 [-0.0037, -0.0006], and -0.0019 on validation. `findings.md` Step 10.
+- `report/REPORT.md` does not include this experiment yet.
+
+### 2026-12-10: report draft
+
+- `src/report_figures.py` (from saved predictions, ~7 s): model table with accuracy and F1 (CT positive, and macro) for every model, test and val; paired overview of 12 key comparisons (`results/figures/report/paired_overview.png`); four test rounds picked by fixed rules (typical, upset, retake, save; `case_rounds.png`, `case_rounds.csv`).
+- Class balance: CT won 51.7 / 49.1 / 49.4% of rounds (train / val / test), 47.6 / 44.6 / 44.7% of frames. Accuracy and F1 agree with log loss but cannot separate the models (77.6–78.5%, macro F1 0.776–0.784).
+- `report/REPORT.md` drafted in the Module 1 structure (~4,400 words, 3 figures): headline H1 met but explained by model family; positions help; no form of memory replicates.
+
 ### 2026-12-09/10: grid-edge check and E3 (LSTM) on a Colab T4
 
 - New T4 VM (other region): 8 MB uploads timed out, so `push` now uses 2 MB parts (~12 min for 115 MB). `start` now takes chains (`a.yaml+b.yaml`); ran hybrid_small → lstm and hybrid_twin_small → lstm_position_grid side by side, 44 min in all, ~1.3 compute units (balance 262.42). Session stopped. Status check no longer matches its own command line.
@@ -28,10 +55,10 @@ Settled questions, with dates (details in `decisions.md`):
 
 ### 2026-12-09: hybrid model (Model 4) on a Colab T4
 
-- `HybridModel` (`src/models/recurrent.py`): GRU over the 20 position features + feed-forward over the whole current frame; twin = same with the GRU swapped for feed-forward. `build_model` and an `rnn.device` option in `src/train.py`; `configs/hybrid.yaml`, `configs/hybrid_twin.yaml`; 10 new tests, 59 pass. Smoke run end to end, then deleted. The refactor reproduced the E6 GRU 128 × 1 × 0.4 seed 0 exactly on CPU (0.41277 @ epoch 22/32).
+- `HybridModel` (`src/models/recurrent.py`): GRU over the 20 position features + feed-forward over the whole current frame; twin FFNN = same with the GRU swapped for feed-forward. `build_model` and an `rnn.device` option in `src/train.py`; `configs/hybrid.yaml`, `configs/hybrid_twin.yaml`; 10 new tests, 59 pass. Smoke run end to end, then deleted. The refactor reproduced the E6 GRU 128 × 1 × 0.4 seed 0 exactly on CPU (0.41277 @ epoch 22/32).
 - Colab: `scripts/colab_train.sh` (new / push / start / status / pull / stop, `colab exec` only, no ssh key). Uploads go in 8 MB parts (a single 115 MB upload times out; `colab upload` exits 0 on failure). T4 ~1.3 s per epoch vs ~5.3 s on the Mac (GRU 128 × 1); VM CPU 43 s. GPU and CPU agree to 1e-4 but are not bit-identical.
-- Both grids + 5 seeds ran side by side on the T4: hybrid 17 min, twin 12 min, ~0.9 compute units. Session stopped. Runs record `9061f4c+dirty` (code not committed yet).
-- Test: hybrid 0.4168, twin 0.4184, GRU + pos 0.4167. Hybrid − twin −0.0015 [−0.0031, +0.0000] (val +0.0001); hybrid − GRU + pos +0.0001. At 140 s+ the hybrid is worse than GRU + pos (−0.036 for GRU + pos − hybrid). No gain from the hybrid. `findings.md` Step 8.
+- Both grids + 5 seeds ran side by side on the T4: hybrid 17 min, twin FFNN 12 min, ~0.9 compute units. Session stopped. Runs record `9061f4c+dirty` (code not committed yet).
+- Test: hybrid 0.4168, twin FFNN 0.4184, GRU + pos 0.4167. Hybrid − twin FFNN −0.0015 [−0.0031, +0.0000] (val +0.0001); hybrid − GRU + pos +0.0001. At 140 s+ the hybrid is worse than GRU + pos (−0.036 for GRU + pos − hybrid). No gain from the hybrid. `findings.md` Step 8.
 
 ### 2026-12-03: E6 full grid evaluated (Step 7)
 
