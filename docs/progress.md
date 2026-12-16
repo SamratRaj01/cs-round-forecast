@@ -6,7 +6,7 @@
 - **Done:** schema, EDA, load / clean / split / features (incl. positions), evaluation (incl. per-bucket paired CIs), Models 0–4 incl. LSTM (3b), E3, E6 (E1 architectures and full grid), Colab GPU workflow (`scripts/colab_train.sh`), findings doc / page / EDA deck, 59 unit tests
 - **Waiting on:** nothing
 - **Last experiment (2026-12-16):** contact features for the hybrid; no gain for the hybrid, small gain for its no-memory twin FFNN (`findings.md` Step 10).
-- **Next step:** decide whether Step 10 goes into the report; user review of the report draft (`report/REPORT.md`), then the presentation. E4, E5, E7 left as future work.
+- **Next step:** user review of the final report and deck, then submission. E4, E5, E7 left as future work.
 
 ## Open questions
 
@@ -20,6 +20,11 @@ Settled questions, with dates (details in `decisions.md`):
 4. ~~LightGBM's best config sits at the grid edge.~~ Decided 2026-12-01: keep the agreed 18-config grid (see `decisions.md`).
 
 ## Log
+
+### 2026-12-16: experiments closed; report and deck checked
+
+- Experiments are finished (user's decision). Cross-round GRU added to the report (§10) and to the deck's conclusion and notes.
+- Report and deck numbers checked against the results files. Fixed: five rounding errors in the model table, median round length (198 frames), case-study wording (LightGBM reacts late in the save round), the overfitting explanation, "Inferno is CT-sided", and the test count.
 
 ### 2026-12-16: cross-round GRU (branch `cross-round-gru`)
 

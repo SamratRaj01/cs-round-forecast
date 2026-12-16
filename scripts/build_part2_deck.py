@@ -348,7 +348,7 @@ table(s, 0.6, 1.65, 5.4, [
     ["GRU + pos", "0.4407", "76.6%"],
     ["FFNN", "0.4445", "76.6%"],
     ["GRU", "0.4455", "76.5%"],
-    ["LightGBM + pos", "0.4474", "76.2%"],
+    ["LightGBM + pos", "0.4474", "76.1%"],
     ["LightGBM", "0.4520", "76.0%"],
 ], [2.4, 1.6, 1.4], size=15, highlight={1}, name="Table CV")
 text(s, 0.6, 4.85, 5.4, 1.6, [
@@ -443,18 +443,18 @@ text(s, 8.4, 5.9, 4.3, 0.8, "Balanced accuracy = accuracy to within 0.001. Log l
 s = new_slide("Where the models fail: reaction, not memory",
               "Four test rounds chosen by fixed rules, not by hand. The models are wrong when the decisive event has "
               "not happened yet: in the upset, one CT player clutches a defuse and every model had CT under 5 percent "
-              "for about 30 seconds. When the kill happens, all models update in the same frame or two. Memory does "
+              "for at least 24 seconds. When the kill happens, all models update in the same frame or two. Memory does "
               "not help predict a clutch.")
 picture(s, FIG / "case_rounds.png", 0.6, 1.45, h=5.45, name="Case rounds chart",
         alt="Win probability through four test rounds for LightGBM, FFNN and GRU with positions")
 card(s, 9.55, 1.6, 3.15, 5.2, name="Card cases")
 text(s, 9.8, 1.85, 2.7, 4.8, [
     [("Upset", {"size": 16, "bold": True, "color": NAVY})],
-    [("A 1-player clutch: every model had CT under 5% for ~30 s", {"size": 14})],
+    [("A 1-player clutch: every model had CT under 5% for 24 s or more", {"size": 14})],
     [("Retake", {"size": 16, "bold": True, "color": NAVY})],
     [("All models jump within a frame or two of the kills", {"size": 14})],
     [("Save", {"size": 16, "bold": True, "color": NAVY})],
-    [("Low equipment told every model early: CT near 0", {"size": 14})],
+    [("Low equipment told the neural models early: CT under 5% within 10 s", {"size": 14})],
     [("Lesson", {"size": 16, "bold": True, "color": ORANGE})],
     [("Errors come before the decisive event, and no model sees it coming", {"size": 14})],
 ], space_after=8)
@@ -468,7 +468,7 @@ for sh in list(wave.shapes):
 text(wave, 0.8, 0.55, 11.7, 0.8, "Conclusion", size=36, bold=True, color=NAVY)
 bullets(wave, 0.8, 1.55, 6.9, 3.9, [
     [("Memory gives no overall benefit. ", {"bold": True}),
-     ("Confirmed by cross-validation. The exception: the GRU is better after two minutes.", {})],
+     ("Cross-validation agrees, and carrying memory across rounds changed nothing. Exception: the GRU is better after two minutes.", {})],
     [("Neural models beat trees ", {"bold": True}), ("by about 0.007 log loss.", {})],
     [("Player positions help every model ", {"bold": True}), ("by 0.004 to 0.006.", {})],
     [("The control made the difference: ", {"bold": True}),
@@ -484,7 +484,9 @@ text(wave, 8.5, 1.8, 3.8, 3.2, [
 ], space_after=10)
 wave.notes_slide.notes_text_frame.text = (
     "Bottom line: on Inferno, once the current frame and round context are known, remembering the round gives "
-    "no overall benefit, and cross-validation agrees. The exception is after two minutes, where the GRU is better. What helps is a neural model and player positions. The most transferable lesson is "
+    "no overall benefit, and cross-validation agrees. If asked whether resetting the GRU every round held it back: we tried "
+    "carrying its memory through the whole match, and it made no measurable difference (minus 0.0007 in "
+    "cross-validation, plus 0.0010 on test, both intervals include zero). The exception is after two minutes, where the GRU is better. What helps is a neural model and player positions. The most transferable lesson is "
     "the control model: without the FFNN, the headline would have been wrong.")
 
 prs.save(OUT)
