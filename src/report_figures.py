@@ -9,6 +9,8 @@ Writes:
     results/figures/report/paired_overview.png          paired differences with 95% match-bootstrap CIs
     results/metrics/report/late_rounds.csv              GRU + pos − FFNN + pos by seconds into the round, CV and test
     results/figures/report/late_rounds.png              the same as a chart
+    results/metrics/report/round_span.csv               the six CV models' log loss and accuracy by seconds into the round
+    results/figures/report/round_span.png               the same as a chart (Part 2 deck)
     results/metrics/report/misses.csv                   where GRU + pos calls the wrong winner (test)
     results/figures/report/misses.png                   the same as bar charts
     results/figures/report/case_rounds.png              p_t for four test rounds, three models
@@ -25,7 +27,7 @@ import pandas as pd
 from sklearn.metrics import f1_score
 
 from src.evaluate import (AXIS, FIGURES_DIR, FRAMES_PARQUET, INK, INK2, KEY_COLS, METRICS_DIR, MODEL_COLORS, MUTED,
-                          SURFACE, _style, bootstrap, both_weightings, check_frame_set, load_predictions,
+                          SURFACE, _style, bootstrap, breakdown, both_weightings, check_frame_set, load_predictions,
                           paired_by_group, round_weights, time_bucket)
 
 OUT_M = METRICS_DIR / "report"
@@ -276,6 +278,64 @@ def plot_late(tab: pd.DataFrame, path: Path) -> None:
     plt.close(fig)
 
 
+SPAN = {   # run -> (label, color, linestyle): color = model family, dashed = without positions
+    "lgbm_snapshot": ("LightGBM", "#E97132", "--"),
+    "mlp_snapshot": ("FFNN", "#156082", "--"),
+    "gru": ("GRU", "#1F1F1F", "--"),
+    "lgbm_position": ("LightGBM + pos", "#E97132", "-"),
+    "mlp_position_grid": ("FFNN + pos", "#156082", "-"),
+    "gru_position_grid": ("GRU + pos", "#1F1F1F", "-"),
+}
+
+
+def span_table() -> pd.DataFrame:
+    """Round-weighted log loss and accuracy per 20 s bucket, on the held-out CV predictions."""
+    parts, frames = [], None
+    for run in SPAN:
+        d = pd.read_parquet(METRICS_DIR / f"cv_{run}" / "predictions.parquet")
+        keys = d[["round_key", "frame_idx"]]
+        if frames is not None and not keys.equals(frames):
+            raise ValueError("CV runs cover different frames")
+        frames = keys
+        t = breakdown(d, time_bucket(d.t_round), name="bucket")
+        parts.append(t[["bucket", "n_rounds", "rw_logloss", "rw_accuracy"]].assign(model=run))
+    return pd.concat(parts, ignore_index=True)
+
+
+def plot_span(tab: pd.DataFrame, path: Path) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, (a, b) = plt.subplots(1, 2, figsize=(12.1, 4.5), facecolor=SURFACE)
+    ref = tab[tab.model == "lgbm_snapshot"].reset_index(drop=True)
+    x = np.arange(len(ref))
+    for ax in (a, b):
+        _style(ax)
+        ax.grid(axis="x", visible=False)
+        ax.set_xticks(x, [f"{int(v)}–{int(v) + 20}" if v < 140 else "140+" for v in ref.bucket], color=INK)
+        ax.set_xlabel("seconds into the round", color=INK2)
+    for run, (label, color, ls) in SPAN.items():
+        t = tab[tab.model == run].reset_index(drop=True)
+        kw = {"color": color, "linestyle": ls, "linewidth": 1.8, "marker": "o", "markersize": 4, "label": label}
+        a.plot(x, t.rw_logloss, **kw)
+        b.plot(x, t.rw_logloss - ref.rw_logloss, **kw)
+    a.axhline(np.log(2), color=MUTED, linewidth=1, linestyle=":")
+    a.text(len(x) - 0.6, np.log(2) - 0.012, "coin flip (0.693)", ha="right", va="top", color=MUTED, fontsize=9)
+    a.set_ylim(0, 0.73)
+    a.set_ylabel("log loss (lower = better)", color=INK2)
+    a.set_title("Average log loss through the round", loc="left", color=INK, fontsize=11, fontweight="bold")
+    b.set_ylabel("Δ log loss vs. LightGBM (below 0 = better)", color=INK2)
+    b.set_title("Zoomed in: difference from LightGBM", loc="left", color=INK, fontsize=11, fontweight="bold")
+    h, lab = a.get_legend_handles_labels()
+    order = [0, 3, 1, 4, 2, 5]
+    fig.legend([h[i] for i in order], [lab[i] for i in order], frameon=False, loc="lower center", ncol=6, fontsize=10)
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=170, bbox_inches="tight")
+    plt.close(fig)
+
+
 MISS_MODEL = "gru_position_grid"
 EVEN_EQ = 5000      # starting-equipment gap below which a round counts as even
 
@@ -356,6 +416,9 @@ def main() -> None:
     late = late_table(data["test"])
     late.to_csv(OUT_M / "late_rounds.csv", index=False)
     plot_late(late, OUT_F / "late_rounds.png")
+    span = span_table()
+    span.to_csv(OUT_M / "round_span.csv", index=False)
+    plot_span(span, OUT_F / "round_span.png")
     misses = miss_table(data["test"])
     misses.to_csv(OUT_M / "misses.csv", index=False)
     plot_misses(misses, OUT_F / "misses.png")

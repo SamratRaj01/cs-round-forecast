@@ -21,6 +21,11 @@ Settled questions, with dates (details in `decisions.md`):
 
 ## Log
 
+### 2026-12-16: Part 2 deck extended to 14 slides
+
+- Added three slides: the problem (2), each model through the round (9, new `round_span.png` / `round_span.csv` from the saved CV predictions), and future work with feasibility (13). No new training.
+- LSTM slide reworded: the GRU's overall test edge does not hold up on validation or in CV (it no longer contradicts the late-round slide). Phase 2 recap notes now name all three open questions.
+
 ### 2026-12-16: experiments closed; report and deck checked
 
 - Experiments are finished (user's decision). Cross-round GRU added to the report (§10) and to the deck's conclusion and notes.

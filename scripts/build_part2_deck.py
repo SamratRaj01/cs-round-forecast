@@ -205,7 +205,7 @@ for idx in (3, 2, 1):
 from pptx.opc.packuri import PackURI
 prs.slides[1].part.partname = PackURI("/ppt/slides/slide99.xml")   # keep its name clear of new slides' names
 
-# ---- slide 1: title
+# ---- title
 s1 = prs.slides[0]
 tf = s1.shapes.title.text_frame
 runs = [r for p in tf.paragraphs for r in p.runs]
@@ -218,12 +218,40 @@ s1.notes_slide.notes_text_frame.text = (
     "the LSTM, a 5-fold cross-validation, and the final answer to the question: does remembering the round beat a model that only sees "
     "the current moment?")
 
-# ---- slide 2: where Phase 2 left off
+# ---- intro: the problem
+s = new_slide("The problem: who will win this round?",
+              "For anyone who did not see Phase 2. Counter-Strike is played in rounds between two teams, CT and T. "
+              "Every half second we predict the probability that CT wins the round, like the live graphic on a "
+              "broadcast. The data is ESTA: 289 professional matches on the map Inferno, split by match so no match is in both "
+              "training and test. We score with log loss: it punishes confident wrong predictions, and lower is better. "
+              "A coin flip scores 0.693 and our best test score is 0.417. The FFNN and the GRU are both neural networks; "
+              "the main difference is that the GRU remembers the round so far. That is how we test whether memory helps. "
+              "In the rest of the deck, 'pos' means the model also gets the player-position features.")
+for i, (head, body) in enumerate([
+    ("The data", "289 professional CS:GO matches on one map, Inferno: 7,647 rounds. Split by match: 70 / 10 / 20."),
+    ("The prediction", "Every half second: the probability that CT wins this round, using only what has happened so far."),
+    ("The score", "Log loss: confident mistakes cost most, lower is better. Coin flip 0.693, our best 0.417 (test)."),
+]):
+    x = 0.6 + i * 4.15
+    card(s, x, 1.6, 3.85, 1.95, name=f"Card intro {i + 1}")
+    text(s, x + 0.25, 1.8, 3.35, 1.65, [[(head, {"size": 18, "bold": True, "color": NAVY})],
+                                       [(body, {"size": 14})]], name=f"Intro {head}")
+table(s, 0.6, 3.95, 12.15, [
+    ["Model", "Type", "What it sees"],
+    ["LightGBM", "Decision trees", "Current moment only"],
+    ["FFNN", "Neural network", "Current moment only"],
+    ["GRU", "Neural network with memory", "The whole round so far"],
+], [2.75, 4.4, 5.0], size=15, highlight={3}, name="Table models")
+text(s, 0.6, 5.95, 12.1, 0.8, [[("The question: ", {"bold": True, "color": ORANGE}),
+                               ("does remembering the round beat looking only at the current moment?", {"bold": True, "color": NAVY})]],
+     size=18, name="Question")
+
+# ---- where Phase 2 left off
 s = new_slide("Where Phase 2 left off",
               "Recap. The pre-registered test passed: GRU beat LightGBM. But the FFNN, the same network without memory, "
               "gained the same amount, so the gain was the neural model, not memory. Positions helped every model. "
-              "Two open questions: would a full tuning grid change the picture, and would a model that remembers only "
-              "movement do better?")
+              "Three open questions: would a full tuning grid change the picture, would a model that remembers only "
+              "movement do better, and does it matter whether the recurrent model is a GRU or an LSTM?")
 stat(s, 0.6, 1.65, 3.85, "−0.0068", "GRU − LightGBM (test): the pre-registered test passed", color=GREEN, name="Stat H1")
 stat(s, 4.75, 1.65, 3.85, "+0.0001", "GRU − FFNN (test): memory adds nothing; the gain is the model family", color=NAVY, name="Stat memory")
 stat(s, 8.9, 1.65, 3.85, "≈ −0.005", "Adding player positions: every model improves (−0.004 to −0.006)", color=GREEN, name="Stat positions")
@@ -234,11 +262,15 @@ bullets(s, 0.6, 4.3, 12.1, 2.4, [
     [("LSTM: ", {"bold": True}), ("does the recurrent cell type matter?", {})],
 ], size=16)
 
-# ---- slide 3: full grid
+# ---- full grid
 s = new_slide("Retuning with the full grid changed nothing",
               "Both neural models with positions were retuned on the same 18-config grid as everything else. Test "
               "scores moved by less than 0.0005. The GRU's edge over the FFNN is still there on test but not on "
-              "validation, so it does not replicate.")
+              "validation, so it does not replicate. If asked how the FFNN was trained: we searched 18 versions (64, 128 or 256 "
+              "units; 1 or 2 layers; dropout 0, 0.2 or 0.4) and picked the best on validation, never on test. The winner was the "
+              "smallest size: two hidden layers of 64 units with dropout 0.4, 7,425 parameters, about ten times fewer than the GRU. "
+              "It trained on 205 matches with Adam, learning rate 0.001, 64 rounds per batch, stopping after 10 epochs without a "
+              "validation improvement, and we average 5 seeds. All 18 versions scored almost the same, so a bigger network was not the answer.")
 table(s, 0.6, 1.7, 6.9, [
     ["Model (test log loss)", "Earlier architecture", "Full grid"],
     ["FFNN + positions", "0.4188", "0.4186"],
@@ -257,7 +289,7 @@ bullets(s, 0.6, 4.0, 6.9, 2.4, [
     "The gap sits late in long rounds (checked again with cross-validation)",
 ], size=16)
 
-# ---- slide 4: hybrid
+# ---- hybrid
 s = new_slide("The hybrid: memory only for movement",
               "The hybrid gives memory only to the 20 position features through a GRU, while a feed-forward branch "
               "reads the whole current frame. The twin FFNN is identical except the GRU is replaced by feed-forward "
@@ -292,11 +324,12 @@ text(s, 8.75, 4.6, 3.8, 1.6, [
     [("+0.0001", {"size": 26, "bold": True, "color": MUTED}), ("  validation", {"size": 13, "color": MUTED})],
 ], name="Hybrid diffs")
 
-# ---- slide 5: LSTM
+# ---- LSTM
 s = new_slide("LSTM: the cell type doesn't matter",
               "Swapping the GRU for an LSTM, same grid and seeds: without positions all three models are identical "
               "to four decimals. With positions the LSTM lands on the FFNN, not the GRU. A second recurrent model "
-              "does not reproduce the GRU's small test edge, which suggests that edge was specific to one run.")
+              "does not reproduce the GRU's small overall edge on test, and that edge also disappears on validation and in "
+              "cross-validation. Late rounds are a separate question, which we come to after cross-validation.")
 table(s, 0.6, 1.75, 7.2, [
     ["Test log loss", "LSTM", "GRU", "FFNN (no memory)"],
     ["Frame + context", "0.4231", "0.4231", "0.4230"],
@@ -312,10 +345,10 @@ text(s, 8.6, 2.0, 3.8, 3.2, [
     [("Reading", {"size": 18, "bold": True, "color": NAVY})],
     [("Two recurrent models with the same memory budget disagree: the LSTM ties the FFNN, which has no memory "
       "at all.", {"size": 15})],
-    [("The GRU's small edge looks like a property of one run, not of memory.", {"size": 15, "bold": True, "color": ORANGE})],
+    [("The GRU's small overall edge on test doesn't hold up on validation or in cross-validation.", {"size": 15, "bold": True, "color": ORANGE})],
 ], space_after=12)
 
-# ---- slide 6: paired overview
+# ---- paired overview
 s = new_slide("Every comparison at a glance",
               "Twelve paired comparisons, test filled and validation hollow, with 95 percent match-bootstrap intervals. "
               "Model family and position features move the score. Every memory comparison straddles zero on "
@@ -333,7 +366,7 @@ text(s, 8.65, 1.85, 3.8, 4.8, [
     [("Left of 0 = better.", {"size": 13, "color": MUTED, "italic": True})],
 ], space_after=8)
 
-# ---- slide 7: cross-validation
+# ---- cross-validation
 s = new_slide("Cross-validation confirms the main claims",
               "Validation had only 27 matches, so we cross-validated the six key models: five folds by match over the "
               "232 training and validation matches, same folds and frozen settings for every model, three seeds. The "
@@ -341,7 +374,10 @@ s = new_slide("Cross-validation confirms the main claims",
               "does not: GRU plus positions is slightly worse than FFNN plus positions. That gap is tiny, so say no "
               "overall benefit, not that memory hurts. CV scores are about 0.02 worse than test for all six models, "
               "so compare within CV, not across. If asked: the model predicts the round winner every half second, and "
-              "scores are averaged within each round first.")
+              "scores are averaged within each round first. If asked why validation is so small: the split is 70/10/20, or 205, 27 "
+              "and 57 matches. Training needs the most data, and test needs enough matches to back up small differences. "
+              "Validation mainly picks settings, and 27 matches were enough for that, but too few to judge tiny differences, "
+              "so we added cross-validation. It reused the settings from the grid search and did not search again.")
 table(s, 0.6, 1.65, 5.4, [
     ["Model", "CV log loss", "Accuracy"],
     ["FFNN + pos", "0.4393", "76.7%"],
@@ -366,7 +402,26 @@ for i, (val, label, sub_, col) in enumerate([
     text(s, 9.1, y + 0.28, 3.4, 1.0, [[(label, {"size": 16, "bold": True, "color": NAVY})],
                                      [(sub_, {"size": 13, "color": MUTED})]], space_after=3, name=f"CV claim {i + 1}")
 
-# ---- slide 8: where the GRU is best
+# ---- average performance through the round
+s = new_slide("How each model performs through a round",
+              "This is the average over all 6,142 cross-validation rounds, in 20-second steps. Left: every model starts near 0.60 and "
+              "improves steadily as the round plays out; the lines almost overlap, so time into the round matters far more than "
+              "the choice of model. In accuracy terms that is about 64 percent in the first 20 seconds and about 96 percent "
+              "after 140 seconds. Right: the same data as a difference from plain LightGBM, so below zero is better. The two "
+              "neural models with positions lead through the middle, by about 0.02 between 80 and 120 seconds. After two minutes "
+              "the FFNN loses its lead and the GRU keeps more of it. Caution: later points contain only the rounds that "
+              "lasted that long, 21 percent at 120 seconds and 6 percent at 140, so the right edge is noisy.")
+picture(s, FIG / "round_span.png", 0.6, 1.35, w=12.1, name="Round span chart",
+        alt="Log loss of six models by 20-second bucket in cross-validation, and the difference from LightGBM")
+for i, (head, body, col) in enumerate([
+    ("Start: all the same", "About 0.60 log loss and 64% accuracy in the first 20 s", MUTED),
+    ("Middle: neural + pos lead", "About 0.02 better than LightGBM at 80–120 s", GREEN),
+    ("Late: the FFNN fades", "GRU + pos beats FFNN + pos after 120 s, but only 21% of rounds get there", ORANGE),
+]):
+    text(s, 0.6 + i * 4.15, 6.05, 3.8, 1.1, [[(head, {"size": 16, "bold": True, "color": col})],
+                                            [(body, {"size": 13})]], space_after=3, name=f"Span point {i + 1}")
+
+# ---- where the GRU is best
 s = new_slide("Where the GRU shines: after two minutes",
               "The one place the GRU wins on both cross-validation and test is after two minutes. Between 120 and 140 "
               "seconds it also beats LightGBM plus positions in both. It does not win overall because only about one "
@@ -385,7 +440,7 @@ text(s, 9.1, 1.85, 3.35, 4.5, [
     [("Found after the main results, and the GRU is about 10× larger than the FFNN.", {"size": 14})],
 ], space_after=8)
 
-# ---- slide 9: accuracy / F1
+# ---- accuracy / F1
 s = new_slide("Accuracy and F1 can't separate the models",
               "The classes are balanced: CT wins 49 to 52 percent of rounds in every split, so accuracy is meaningful "
               "and balanced accuracy matches it. But every trained model is within about one point. Threshold metrics "
@@ -439,7 +494,7 @@ table(s, 8.4, 3.65, 4.3, [
 text(s, 8.4, 5.9, 4.3, 0.8, "Balanced accuracy = accuracy to within 0.001. Log loss stays the primary metric.",
      size=12, color=MUTED)
 
-# ---- slide 10: case rounds
+# ---- case rounds
 s = new_slide("Where the models fail: reaction, not memory",
               "Four test rounds chosen by fixed rules, not by hand. The models are wrong when the decisive event has "
               "not happened yet: in the upset, one CT player clutches a defuse and every model had CT under 5 percent "
@@ -458,6 +513,39 @@ text(s, 9.8, 1.85, 2.7, 4.8, [
     [("Lesson", {"size": 16, "bold": True, "color": ORANGE})],
     [("Errors come before the decisive event, and no model sees it coming", {"size": 14})],
 ], space_after=8)
+
+# ---- future work
+s = new_slide("Future work: most of it is feasible now",
+              "None of these has been run. The first is the priority: study the rounds the model gets wrong, work out what it "
+              "couldn't see, and add that as new input. Its worst misses are upsets, where the poorer team wins. The model sees "
+              "mostly team totals: two players with 99 and 1 health look the same as two players with 50 each, but they are not "
+              "the same fight. So we would add each player's health and weapon. We would look for patterns only in training and "
+              "validation rounds, so the test set stays a fair check. It is not a guaranteed gain: some upsets are just one "
+              "player making a great play, and the contact features we tried did not improve the hybrid. Player weapons and "
+              "health are already in the files we downloaded. Second, a GRU and an FFNN of equal size on long rounds, with the "
+              "rule fixed in advance, would show whether the late advantage is memory or just a bigger network. The limit is "
+              "data: only 326 test rounds pass two minutes, so it is best done together with more maps. Third, Mirage is in the same dataset with 278 "
+              "matches, and the same pipeline should work once its bomb-site positions are computed. Fourth, removing score and "
+              "economy tests whether memory matters when the context is not given. The last one needs a new architecture, so it is "
+              "a larger project. For scale, tuning and training the hybrid took about 17 minutes on a Colab T4 GPU.")
+table(s, 0.6, 1.6, 12.15, [
+    ["Next step", "What it would tell us", "Feasible?"],
+    ["1. Features for the missed rounds", "Can weapons and health per player catch upsets?", "Yes: data already downloaded"],
+    ["2. Equal-size GRU vs. FFNN, late rounds", "Is the late edge memory, or a bigger network?", "Partly: needs more long rounds"],
+    ["3. A second map (Mirage)", "Do the findings hold beyond Inferno?", "Yes: 278 matches, 0.7 GB"],
+    ["4. GRU without score and economy", "Does memory matter when context is hidden?", "Yes: same data and code"],
+    ["5. Attention over the ten players", "Do individual duels carry more signal?", "Harder: needs a new model"],
+], [4.45, 4.3, 3.4], size=14, highlight={1}, name="Table future work")
+card(s, 0.6, 4.45, 12.15, 2.5, name="Card future work")
+text(s, 0.9, 4.6, 11.55, 0.4, "What we would try first: learn from the rounds it gets wrong", size=18, bold=True, color=ORANGE,
+     name="Future priority")
+for i, (head, body) in enumerate([
+    ("1. Study the misses", "When the clearly poorer team wins, the model picks the wrong winner 52% of the time."),
+    ("2. Find what it couldn't see", "It sees mostly team totals. 99 + 1 health looks the same as 50 + 50."),
+    ("3. Add that as new input", "Each player's health and weapon, then retrain and check on the test set."),
+]):
+    text(s, 0.9 + i * 3.95, 5.2, 3.6, 1.6, [[(head, {"size": 16, "bold": True, "color": NAVY})],
+                                           [(body, {"size": 14})]], space_after=4, name=f"Future step {i + 1}")
 
 # ---- closing: wave slide (template slide 5), moved to the end
 move_to_end(prs, 1)
@@ -479,8 +567,8 @@ text(wave, 8.5, 1.8, 3.8, 3.2, [
     [("Recommendation", {"size": 18, "bold": True, "color": NAVY})],
     [("For live win probability: a neural snapshot model with positions (FFNN + pos).", {"size": 15})],
     [("Best in cross-validation, simpler and cheaper than the GRU.", {"size": 15, "color": MUTED})],
-    [("Future work: ", {"size": 14, "bold": True, "color": ORANGE}),
-     ("features for the missed rounds, a fair late-round GRU test, more maps.", {"size": 14})],
+    [("Next step: ", {"size": 14, "bold": True, "color": ORANGE}),
+     ("study the rounds it gets wrong and add what it couldn't see.", {"size": 14})],
 ], space_after=10)
 wave.notes_slide.notes_text_frame.text = (
     "Bottom line: on Inferno, once the current frame and round context are known, remembering the round gives "
